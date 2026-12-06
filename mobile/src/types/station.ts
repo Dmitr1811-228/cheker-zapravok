@@ -23,6 +23,9 @@ export interface Station {
   is24h?: boolean;
   lastUpdated?: string;
   sources?: string[];
+  rating?: number | null;
+  ratingCount?: number;
+  ratingSource?: string;
 }
 
 export interface NearbyResponse {
@@ -39,6 +42,7 @@ export interface NearbyResponse {
 export interface ReportPayload {
   status: ReportStatus;
   fuelType?: string;
+  rating?: number;
   comment?: string;
   lat?: number;
   lon?: number;
@@ -49,6 +53,8 @@ export interface ReportResponse {
   stationId: string;
   updatedStatus?: OperationalStatus;
   confidence?: number;
+  updatedRating?: number | null;
+  updatedRatingCount?: number;
   message?: string;
 }
 

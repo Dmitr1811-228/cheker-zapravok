@@ -27,9 +27,12 @@ import {
 } from '../utils/stationFilters';
 
 const CITY_PRESETS: CityPreset[] = [
-  { id: 'moscow', label: 'Москва', lat: 55.7558, lon: 37.6173 },
-  { id: 'almaty', label: 'Алматы', lat: 43.2389, lon: 76.8897 },
-  { id: 'baku', label: 'Баку', lat: 40.4093, lon: 49.8671 },
+  { id: 'samara', label: 'Самара', lat: 53.1959, lon: 50.1002 },
+  { id: 'tolyatti', label: 'Тольятти', lat: 53.5078, lon: 49.4204 },
+  { id: 'syzran', label: 'Сызрань', lat: 53.1557, lon: 48.4681 },
+  { id: 'novokuybyshevsk', label: 'Новокуйбышевск', lat: 53.0996, lon: 49.9477 },
+  { id: 'zhigulevsk', label: 'Жигулёвск', lat: 53.3978, lon: 49.4962 },
+  { id: 'kinel', label: 'Кинель', lat: 53.2253, lon: 50.6211 },
 ];
 
 const FUEL_CHIPS: Array<{ value: FuelFilterValue; label: string }> = [
@@ -138,7 +141,11 @@ export const NearbyStationsScreen: React.FC = () => {
       lon: coords.lon,
     });
 
-    if (result.updatedStatus) {
+    if (
+      result.updatedStatus ||
+      result.updatedRating !== undefined ||
+      result.updatedRatingCount !== undefined
+    ) {
       setStations((prev) =>
         prev.map((item) =>
           item.id === stationId
@@ -146,6 +153,8 @@ export const NearbyStationsScreen: React.FC = () => {
                 ...item,
                 status: result.updatedStatus ?? item.status,
                 confidence: result.confidence ?? item.confidence,
+                rating: result.updatedRating !== undefined ? result.updatedRating : item.rating,
+                ratingCount: result.updatedRatingCount ?? item.ratingCount,
               }
             : item,
         ),
@@ -169,7 +178,7 @@ export const NearbyStationsScreen: React.FC = () => {
         <View>
           <Text style={[styles.appTitle, { color: theme.text }]}>Чекер заправок</Text>
           <Text style={[styles.coordsText, { color: theme.textSecondary }]}>
-            {coords.label}: {coords.lat.toFixed(4)}, {coords.lon.toFixed(4)}
+            Самарская область
           </Text>
         </View>
         <View style={styles.topActions}>

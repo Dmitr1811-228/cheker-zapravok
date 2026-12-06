@@ -95,6 +95,20 @@ export function formatConfidence(confidence: number): string {
 }
 
 /**
+ * Formats station rating and review count for display (e.g. "★ 4.6 (12)" or "Нет оценок").
+ */
+export function formatRating(rating?: number | null, ratingCount?: number): string {
+  if (typeof rating !== 'number' || !Number.isFinite(rating) || rating <= 0) {
+    return 'Нет оценок';
+  }
+  const formatted = rating.toFixed(1);
+  if (typeof ratingCount === 'number' && Number.isFinite(ratingCount) && ratingCount > 0) {
+    return `★ ${formatted} (${Math.round(ratingCount)})`;
+  }
+  return `★ ${formatted}`;
+}
+
+/**
  * Formats raw fuel code into a user-friendly Russian label.
  */
 export function formatFuelLabel(fuel: string): string {

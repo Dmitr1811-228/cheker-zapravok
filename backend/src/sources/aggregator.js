@@ -1,4 +1,5 @@
 import { logger as defaultLogger } from '../logger.js';
+import { isInsideSamaraOblast } from '../samaraRegion.js';
 import { evaluateOperationalStatus } from '../statusEngine.js';
 import { createOverpassClient } from './overpass.js';
 import { createExternalAdapters } from './externalAdapters.js';
@@ -57,6 +58,9 @@ function mergeStationRecord(existing, incoming) {
   const sources = new Set([...(existing.sources || [existing.source]), incoming.source]);
   const fuels = new Set([...(existing.fuels || []), ...(incoming.fuels || [])]);
 
+  const hasExtRating = typeof existing.rating === 'number';
+  const hasIncRating = typeof incoming.rating === 'number';
+
   return {
     ...existing,
     brand: existing.brand || incoming.brand || null,
@@ -65,8 +69,55 @@ function mergeStationRecord(existing, incoming) {
     externalStatus: incoming.externalStatus || existing.externalStatus || null,
     phone: existing.phone || incoming.phone || null,
     website: existing.website || incoming.website || null,
+    rating: hasExtRating ? existing.rating : (hasIncRating ? incoming.rating : null),
+    ratingCount: hasExtRating ? (existing.ratingCount ?? 1) : (hasIncRating ? (incoming.ratingCount ?? 1) : 0),
+    ratingSource: hasExtRating ? (existing.ratingSource || existing.source) : (hasIncRating ? (incoming.ratingSource || incoming.source) : 'none'),
     fuels: Array.from(fuels).sort(),
     sources: Array.from(sources)
+  };
+}
+
+/**
+ * Combines an optional external rating with crowdsourced user ratings.
+ */
+export function combineStationRatings(station, userRatingInfo) {
+  const extRating = typeof station?.rating === 'number' && Number.isFinite(station.rating) ? station.rating : null;
+  const extCount = extRating !== null ? (Number.isFinite(station?.ratingCount) && station.ratingCount > 0 ? station.ratingCount : 1) : 0;
+  const extSource = station?.ratingSource || station?.source || 'external';
+
+  const userRating = userRatingInfo?.rating ?? null;
+  const userCount = userRatingInfo?.ratingCount ?? 0;
+
+  if (extRating !== null && userRating !== null && userCount > 0) {
+    const totalCount = extCount + userCount;
+    const weighted = (extRating * extCount + userRating * userCount) / totalCount;
+    return {
+      rating: Math.round(weighted * 10) / 10,
+      ratingCount: totalCount,
+      ratingSource: `${extSource}+users`
+    };
+  }
+
+  if (userRating !== null && userCount > 0) {
+    return {
+      rating: userRating,
+      ratingCount: userCount,
+      ratingSource: 'users'
+    };
+  }
+
+  if (extRating !== null) {
+    return {
+      rating: Math.round(extRating * 10) / 10,
+      ratingCount: extCount,
+      ratingSource: extSource
+    };
+  }
+
+  return {
+    rating: null,
+    ratingCount: 0,
+    ratingSource: 'none'
   };
 }
 
@@ -152,7 +203,7 @@ export function createAggregator(options = {}) {
       const rawStations = [
         ...overpassResult.stations,
         ...adapterResults.flat()
-      ];
+      ].filter((station) => isInsideSamaraOblast(station.lat, station.lon));
 
       const deduped = deduplicateStations(rawStations);
 
@@ -165,6 +216,8 @@ export function createAggregator(options = {}) {
           reports,
           now: nowDate
         });
+        const userRatingInfo = reportStore ? reportStore.getStationRating(station.id) : null;
+        const ratingInfo = combineStationRatings(station, userRatingInfo);
 
         return {
           ...station,
@@ -174,7 +227,10 @@ export function createAggregator(options = {}) {
           confidence: statusInfo.confidence,
           reasons: statusInfo.reasons,
           lastReportedAt: statusInfo.lastReportedAt,
-          reportCount: statusInfo.reportCount
+          reportCount: statusInfo.reportCount,
+          rating: ratingInfo.rating,
+          ratingCount: ratingInfo.ratingCount,
+          ratingSource: ratingInfo.ratingSource
         };
       });
 

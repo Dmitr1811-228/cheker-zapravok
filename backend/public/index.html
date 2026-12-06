@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Чекер АЗС — Самарская область</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #263449;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --gray: #64748b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .title-wrap h1 {
+      margin: 0;
+      font-size: 1.5rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .region-badge {
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      transition: 0.15s;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #0b1220;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+    .cities-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .city-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    .city-btn.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    select, input[type="text"], input[type="number"] {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.9rem;
+    }
+    .checkbox-field {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.9rem;
+      padding: 8px 0;
+      cursor: pointer;
+    }
+    .btn {
+      background: var(--accent);
+      color: #0b1220;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    .btn:hover { background: var(--accent-hover); }
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { background: #30415a; }
+    .summary-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+    .alert {
+      padding: 12px 14px;
+      border-radius: 8px;
+      margin-bottom: 14px;
+      font-size: 0.9rem;
+    }
+    .alert-error {
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+    }
+    .stations-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .card-title {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 600;
+    }
+    .card-brand {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .badge {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-WORKING { background: rgba(34,197,94,0.18); color: #86efac; border: 1px solid rgba(34,197,94,0.4); }
+    .badge-PROBABLY_WORKING { background: rgba(34,197,94,0.12); color: #bbf7d0; border: 1px solid rgba(34,197,94,0.28); }
+    .badge-UNKNOWN { background: rgba(100,116,139,0.22); color: #cbd5e1; border: 1px solid rgba(100,116,139,0.4); }
+    .badge-PROBABLY_CLOSED { background: rgba(245,158,11,0.18); color: #fde68a; border: 1px solid rgba(245,158,11,0.4); }
+    .badge-CLOSED { background: rgba(239,68,68,0.18); color: #fca5a5; border: 1px solid rgba(239,68,68,0.4); }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    .rating-pill {
+      color: #fbbf24;
+      font-weight: 600;
+    }
+    .fuels-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .fuel-tag {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-size: 0.75rem;
+      color: var(--text);
+    }
+    .reasons {
+      margin: 0;
+      padding-left: 16px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .report-box {
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      margin-top: auto;
+    }
+    .report-toggle {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--accent);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      width: 100%;
+    }
+    .report-form {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .report-form.open { display: flex; }
+    .stars {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+    .star-btn {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 6px;
+      padding: 4px 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .star-btn.selected {
+      color: #fbbf24;
+      border-color: #fbbf24;
+      background: rgba(251, 191, 36, 0.12);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 600; }
+    .log-list {
+      max-height: 460px;
+      overflow: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+    }
+    .log-entry {
+      padding: 4px 0;
+      border-bottom: 1px dashed #1e293b;
+      word-break: break-word;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-wrap">
+        <h1>
+          ⛽ Чекер АЗС
+          <span class="region-badge">Самарская область</span>
+        </h1>
+        <p class="subtitle">Поиск работающих заправок, реальный статус по 4 сигналам, рейтинг и отчёты водителей</p>
+      </div>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="stations">Заправки</button>
+        <button class="tab-btn" data-tab="sources">Источники в РФ</button>
+        <button class="tab-btn" data-tab="logs">Логи бэкенда</button>
+      </div>
+    </header>
+
+    <!-- Tab: Stations -->
+    <section id="tab-stations">
+      <div class="panel">
+        <div class="cities-row" id="cities-row"></div>
+        <div class="controls-grid">
+          <label class="field">
+            Радиус поиска
+            <select id="radius-select">
+              <option value="1000">1 км</option>
+              <option value="3000">3 км</option>
+              <option value="5000" selected>5 км</option>
+              <option value="10000">10 км</option>
+              <option value="20000">20 км</option>
+            </select>
+          </label>
+
+          <label class="field">
+            Вид топлива
+            <select id="fuel-select">
+              <option value="">Любое топливо</option>
+              <option value="92">АИ-92</option>
+              <option value="95">АИ-95</option>
+              <option value="98">АИ-98</option>
+              <option value="diesel">Дизель (ДТ)</option>
+              <option value="lpg">Газ (LPG)</option>
+              <option value="electricity">Электро</option>
+            </select>
+          </label>
+
+          <label class="checkbox-field">
+            <input type="checkbox" id="only-working" />
+            Только рабочие
+          </label>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn" id="search-btn">Найти АЗС</button>
+            <button class="btn btn-secondary" id="geo-btn" title="Определить моё местоположение">📍 Моя геопозиция</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="error-box" class="alert alert-error hidden"></div>
+
+      <div class="summary-bar" id="summary-bar">
+        <span>Выберите город или нажмите «Найти АЗС»</span>
+      </div>
+
+      <div class="stations-grid" id="stations-grid"></div>
+    </section>
+
+    <!-- Tab: Russia Sources Status -->
+    <section id="tab-sources" class="panel hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h2 style="margin:0; font-size:1.1rem;">Доступность источников данных в РФ</h2>
+        <button class="btn btn-secondary" id="refresh-sources-btn">Обновить</button>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Источник</th>
+              <th>Работает в РФ</th>
+              <th>Статус</th>
+              <th>Активен сейчас</th>
+              <th>Примечание</th>
+            </tr>
+          </thead>
+          <tbody id="sources-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab: Recent Logs -->
+    <section id="tab-logs" class="panel hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h2 style="margin:0; font-size:1.1rem;">Последние логи бэкенда</h2>
+        <button class="btn btn-secondary" id="refresh-logs-btn">Обновить логи</button>
+      </div>
+      <div class="log-list" id="log-list">Загрузка...</div>
+    </section>
+  </div>
+
+  <script>
+    const CITIES = [
+      { id: 'samara', name: 'Самара', lat: 53.1959, lon: 50.1002 },
+      { id: 'tolyatti', name: 'Тольятти', lat: 53.5078, lon: 49.4204 },
+      { id: 'syzran', name: 'Сызрань', lat: 53.1557, lon: 48.4681 },
+      { id: 'novokuybyshevsk', name: 'Новокуйбышевск', lat: 53.0996, lon: 49.9477 },
+      { id: 'chapaevsk', name: 'Чапаевск', lat: 52.9770, lon: 49.7086 },
+      { id: 'zhigulevsk', name: 'Жигулёвск', lat: 53.3978, lon: 49.4962 },
+      { id: 'kinel', name: 'Кинель', lat: 53.2253, lon: 50.6211 }
+    ];
+
+    const STATUS_LABELS = {
+      WORKING: 'Работает',
+      PROBABLY_WORKING: 'Вероятно работает',
+      UNKNOWN: 'Неизвестно',
+      PROBABLY_CLOSED: 'Вероятно закрыта',
+      CLOSED: 'Закрыта'
+    };
+
+    let currentCoords = { lat: CITIES[0].lat, lon: CITIES[0].lon, label: CITIES[0].name };
+
+    // Tabs
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const tab = btn.dataset.tab;
+        document.getElementById('tab-stations').classList.toggle('hidden', tab !== 'stations');
+        document.getElementById('tab-sources').classList.toggle('hidden', tab !== 'sources');
+        document.getElementById('tab-logs').classList.toggle('hidden', tab !== 'logs');
+        if (tab === 'sources') loadSourcesStatus();
+        if (tab === 'logs') loadRecentLogs();
+      });
+    });
+
+    // City buttons
+    const citiesRow = document.getElementById('cities-row');
+    function renderCityButtons() {
+      citiesRow.innerHTML = '';
+      CITIES.forEach((city) => {
+        const btn = document.createElement('button');
+        btn.className = 'city-btn' + (currentCoords.label === city.name ? ' active' : '');
+        btn.textContent = city.name;
+        btn.addEventListener('click', () => {
+          currentCoords = { lat: city.lat, lon: city.lon, label: city.name };
+          renderCityButtons();
+          loadStations();
+        });
+        citiesRow.appendChild(btn);
+      });
+    }
+
+    function showError(msg) {
+      const box = document.getElementById('error-box');
+      if (!msg) {
+        box.classList.add('hidden');
+        box.textContent = '';
+      } else {
+        box.textContent = msg;
+        box.classList.remove('hidden');
+      }
+    }
+
+    function formatDistance(meters) {
+      if (meters < 1000) return `${meters} м`;
+      return `${(meters / 1000).toFixed(1)} км`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    async function loadStations() {
+      showError('');
+      const radius = document.getElementById('radius-select').value;
+      const fuel = document.getElementById('fuel-select').value;
+      const onlyWorking = document.getElementById('only-working').checked;
+      const summary = document.getElementById('summary-bar');
+      const grid = document.getElementById('stations-grid');
+
+      summary.textContent = `Загрузка АЗС (${currentCoords.label})...`;
+      grid.innerHTML = '';
+
+      try {
+        const params = new URLSearchParams({
+          lat: String(currentCoords.lat),
+          lon: String(currentCoords.lon),
+          radius,
+          onlyWorking: String(onlyWorking),
+          fuel
+        });
+        const res = await fetch(`/api/stations/nearby?${params}`);
+        const data = await res.json();
+
+        if (!res.ok) {
+          showError(data.error || `Ошибка сервера (${res.status})`);
+          summary.textContent = 'Не удалось загрузить данные';
+          return;
+        }
+
+        const workingCount = data.stations.filter((s) => s.isWorking).length;
+        summary.innerHTML = `
+          <span>📍 <strong>${escapeHtml(currentCoords.label)}</strong> — найдено АЗС: <strong>${data.count}</strong> (работает: <strong>${workingCount}</strong>)</span>
+          <span>Источники: ${escapeHtml((data.meta?.activeSources || []).join(', '))} ${data.meta?.cacheHit ? '• кэш' : ''}</span>
+        `;
+
+        if (data.stations.length === 0) {
+          grid.innerHTML = '<div class="panel">АЗС по заданным фильтрам не найдены. Попробуйте увеличить радиус или снять фильтр.</div>';
+          return;
+        }
+
+        data.stations.forEach((st) => grid.appendChild(createStationCard(st)));
+      } catch (err) {
+        showError('Ошибка сети: ' + err.message);
+        summary.textContent = 'Ошибка загрузки';
+      }
+    }
+
+    function createStationCard(st) {
+      const card = document.createElement('div');
+      card.className = 'card';
+
+      const statusLabel = STATUS_LABELS[st.status] || st.status;
+      const ratingText = st.rating !== null && st.rating !== undefined
+        ? `★ ${st.rating.toFixed(1)} (${st.ratingCount})`
+        : '☆ Нет оценок';
+
+      const fuelsHtml = (st.fuels || []).length
+        ? st.fuels.map((f) => `<span class="fuel-tag">${escapeHtml(f.replace('octane_', 'АИ-'))}</span>`).join('')
+        : '<span class="fuel-tag">Топливо не указано</span>';
+
+      const reasonsHtml = (st.reasons || []).map((r) => `<li>${escapeHtml(r)}</li>`).join('');
+
+      card.innerHTML = `
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">${escapeHtml(st.name)}</h3>
+            ${st.brand ? `<div class="card-brand">${escapeHtml(st.brand)}</div>` : ''}
+          </div>
+          <span class="badge badge-${escapeHtml(st.status)}">${escapeHtml(statusLabel)} (${st.confidence}%)</span>
+        </div>
+        <div class="meta-row">
+          <span class="rating-pill">${ratingText}</span>
+          <span>📏 ${formatDistance(st.distanceMeters)}</span>
+          ${st.openingHours ? `<span>🕒 ${escapeHtml(st.openingHours)}</span>` : ''}
+        </div>
+        ${st.address ? `<div style="font-size:0.85rem; color:#cbd5e1;">📌 ${escapeHtml(st.address)}</div>` : ''}
+        <div class="fuels-row">${fuelsHtml}</div>
+        ${reasonsHtml ? `<ul class="reasons">${reasonsHtml}</ul>` : ''}
+        <div class="report-box">
+          <button class="report-toggle">Сообщить статус и оценить АЗС</button>
+          <form class="report-form">
+            <select name="type">
+              <option value="working">✅ Работает</option>
+              <option value="queue">⏳ Есть очередь (работает)</option>
+              <option value="no_fuel">⛽ Нет топлива</option>
+              <option value="closed">🚫 Закрыта</option>
+            </select>
+            <div class="stars" data-selected="">
+              <span style="font-size:0.8rem; color:var(--muted);">Оценка:</span>
+              ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star-btn" data-val="${n}">★ ${n}</button>`).join('')}
+            </div>
+            <input type="text" name="comment" placeholder="Комментарий (необязательно)" maxlength="300" />
+            <button type="submit" class="btn">Отправить отчёт</button>
+            <div class="report-msg" style="font-size:0.8rem;"></div>
+          </form>
+        </div>
+      `;
+
+      const toggleBtn = card.querySelector('.report-toggle');
+      const form = card.querySelector('.report-form');
+      const starsWrap = card.querySelector('.stars');
+      let selectedRating = null;
+
+      toggleBtn.addEventListener('click', () => {
+        form.classList.toggle('open');
+      });
+
+      starsWrap.querySelectorAll('.star-btn').forEach((sBtn) => {
+        sBtn.addEventListener('click', () => {
+          const val = Number(sBtn.dataset.val);
+          selectedRating = selectedRating === val ? null : val;
+          starsWrap.querySelectorAll('.star-btn').forEach((b) => {
+            b.classList.toggle('selected', selectedRating !== null && Number(b.dataset.val) <= selectedRating);
+          });
+        });
+      });
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const type = form.querySelector('select[name="type"]').value;
+        const comment = form.querySelector('input[name="comment"]').value;
+        const msgEl = form.querySelector('.report-msg');
+        msgEl.textContent = 'Отправка...';
+
+        try {
+          const payload = { type, comment };
+          if (selectedRating !== null) payload.rating = selectedRating;
+
+          const res = await fetch(`/api/stations/${encodeURIComponent(st.id)}/report`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const result = await res.json();
+          if (!res.ok) {
+            msgEl.style.color = '#fca5a5';
+            msgEl.textContent = result.error || 'Ошибка отправки';
+            return;
+          }
+          msgEl.style.color = '#86efac';
+          msgEl.textContent = 'Спасибо! Статус и рейтинг обновлены.';
+          setTimeout(() => loadStations(), 500);
+        } catch (err) {
+          msgEl.style.color = '#fca5a5';
+          msgEl.textContent = 'Ошибка сети: ' + err.message;
+        }
+      });
+
+      return card;
+    }
+
+    async function loadSourcesStatus() {
+      const tbody = document.getElementById('sources-tbody');
+      tbody.innerHTML = '<tr><td colspan="5">Загрузка...</td></tr>';
+      try {
+        const res = await fetch('/api/sources/status');
+        const data = await res.json();
+        tbody.innerHTML = (data.sources || []).map((s) => `
+          <tr>
+            <td><strong>${escapeHtml(s.name)}</strong></td>
+            <td>${s.availableInRussia ? '✅ Да' : '⚠️ Ограничен'}</td>
+            <td>${escapeHtml(s.status)}</td>
+            <td>${s.active ? '🟢 Активен' : '⚪ Не настроен / отключён'}</td>
+            <td style="color:var(--muted);">${escapeHtml(s.note || '')}</td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5">Ошибка: ${escapeHtml(err.message)}</td></tr>`;
+      }
+    }
+
+    async function loadRecentLogs() {
+      const logList = document.getElementById('log-list');
+      try {
+        const res = await fetch('/api/logs/recent?limit=50');
+        const data = await res.json();
+        if (!data.logs || data.logs.length === 0) {
+          logList.textContent = 'Логов пока нет.';
+          return;
+        }
+        logList.innerHTML = data.logs
+          .slice()
+          .reverse()
+          .map((l) => `<div class="log-entry">[${escapeHtml(l.timestamp)}] <strong>${escapeHtml(l.level)}</strong> ${escapeHtml(l.message)} ${escapeHtml(JSON.stringify(l))}</div>`)
+          .join('');
+      } catch (err) {
+        logList.textContent = 'Ошибка загрузки логов: ' + err.message;
+      }
+    }
+
+    document.getElementById('search-btn').addEventListener('click', loadStations);
+    document.getElementById('only-working').addEventListener('change', loadStations);
+    document.getElementById('fuel-select').addEventListener('change', loadStations);
+    document.getElementById('radius-select').addEventListener('change', loadStations);
+    document.getElementById('refresh-sources-btn').addEventListener('click', loadSourcesStatus);
+    document.getElementById('refresh-logs-btn').addEventListener('click', loadRecentLogs);
+
+    document.getElementById('geo-btn').addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        showError('Ваш браузер не поддерживает геолокацию.');
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          currentCoords = {
+            lat: Number(pos.coords.latitude.toFixed(5)),
+            lon: Number(pos.coords.longitude.toFixed(5)),
+            label: `Моё местоположение (${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)})`
+          };
+          renderCityButtons();
+          loadStations();
+        },
+        (err) => {
+          showError('Не удалось получить геопозицию: ' + err.message);
+        },
+        { timeout: 10000 }
+      );
+    });
+
+    renderCityButtons();
+    loadStations();
+  </script>
+</body>
+</html>

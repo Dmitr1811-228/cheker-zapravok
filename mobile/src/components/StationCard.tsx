@@ -6,6 +6,7 @@ import {
   formatConfidence,
   formatDistance,
   formatFuelLabel,
+  formatRating,
   getStatusMeta,
 } from '../utils/stationFilters';
 
@@ -23,6 +24,9 @@ export const StationCard: React.FC<StationCardProps> = ({
   const statusMeta = getStatusMeta(station.status);
   const confidenceText = formatConfidence(station.confidence);
   const distanceText = formatDistance(station.distanceMeters);
+  const formattedRating = formatRating(station.rating, station.ratingCount);
+  const hasRating = formattedRating.startsWith('★');
+  const ratingBadgeText = hasRating ? formattedRating : `★ ${formattedRating}`;
 
   return (
     <View
@@ -51,11 +55,30 @@ export const StationCard: React.FC<StationCardProps> = ({
       </View>
 
       <View style={styles.statusRow}>
-        <View style={[styles.statusBadge, { backgroundColor: statusMeta.bgColor }]}>
-          <View style={[styles.statusDot, { backgroundColor: statusMeta.color }]} />
-          <Text style={[styles.statusLabel, { color: statusMeta.textColor }]}>
-            {statusMeta.label}
-          </Text>
+        <View style={styles.badgesGroup}>
+          <View style={[styles.statusBadge, { backgroundColor: statusMeta.bgColor }]}>
+            <View style={[styles.statusDot, { backgroundColor: statusMeta.color }]} />
+            <Text style={[styles.statusLabel, { color: statusMeta.textColor }]}>
+              {statusMeta.label}
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.ratingBadge,
+              {
+                backgroundColor: hasRating ? '#FEF3C7' : theme.surfaceSecondary,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.ratingBadgeText,
+                { color: hasRating ? '#92400E' : theme.textSecondary },
+              ]}
+            >
+              {ratingBadgeText}
+            </Text>
+          </View>
         </View>
         <Text style={[styles.confidenceText, { color: theme.textSecondary }]}>
           Уверенность: {confidenceText}
@@ -160,6 +183,12 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
   },
+  badgesGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -167,6 +196,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     gap: 6,
+  },
+  ratingBadge: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  ratingBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   statusDot: {
     width: 8,

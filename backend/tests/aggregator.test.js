@@ -2,10 +2,20 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createLogger } from '../src/logger.js';
 import { createReportStore } from '../src/reportStore.js';
-import { createOverpassClient, normalizeOverpassElement } from '../src/sources/overpass.js';
+import {
+  SAMARA_OBLAST_BOUNDS,
+  SAMARA_CITIES,
+  isInsideSamaraOblast
+} from '../src/samaraRegion.js';
+import {
+  DEFAULT_OVERPASS_MIRRORS,
+  createOverpassClient,
+  normalizeOverpassElement
+} from '../src/sources/overpass.js';
 import {
   haversineDistanceMeters,
   deduplicateStations,
+  combineStationRatings,
   createAggregator
 } from '../src/sources/aggregator.js';
 
@@ -110,8 +120,8 @@ describe('Overpass client & Aggregator', () => {
             {
               type: 'node',
               id: 1,
-              lat: 55.7558,
-              lon: 37.6173,
+              lat: 53.1959,
+              lon: 50.1002,
               tags: {
                 name: 'Working Station',
                 opening_hours: '24/7',
@@ -122,8 +132,8 @@ describe('Overpass client & Aggregator', () => {
             {
               type: 'node',
               id: 2,
-              lat: 55.7590,
-              lon: 37.6173,
+              lat: 53.1990,
+              lon: 50.1002,
               tags: {
                 name: 'Closed Night Station',
                 opening_hours: 'Mo-Su 08:00-18:00',
@@ -148,8 +158,8 @@ describe('Overpass client & Aggregator', () => {
 
     // First call: all stations
     const allRes = await aggregator.findNearbyStations({
-      lat: 55.7558,
-      lon: 37.6173,
+      lat: 53.1959,
+      lon: 50.1002,
       radius: 5000,
       now: nightTime,
       requestLogger: silentLogger
@@ -159,12 +169,14 @@ describe('Overpass client & Aggregator', () => {
     assert.equal(allRes.stations.length, 2);
     assert.equal(allRes.stations[0].id, 'osm:node:1');
     assert.equal(allRes.stations[0].isWorking, true);
+    assert.equal(allRes.stations[0].rating, null);
+    assert.equal(allRes.stations[0].ratingCount, 0);
     assert.equal(allRes.stations[1].isWorking, false);
 
     // Second call: cache hit + onlyWorking=true + fuel=95
     const filteredRes = await aggregator.findNearbyStations({
-      lat: 55.7558,
-      lon: 37.6173,
+      lat: 53.1959,
+      lon: 50.1002,
       radius: 5000,
       onlyWorking: true,
       fuel: '95',
@@ -186,10 +198,129 @@ describe('Overpass client & Aggregator', () => {
     });
 
     const stations = await failingClient.fetchStations({
-      lat: 55.75,
-      lon: 37.61,
+      lat: 53.1959,
+      lon: 50.1002,
       requestLogger: silentLogger
     });
     assert.deepEqual(stations, []);
+  });
+
+  it('tries Russian Overpass mirror first and falls back sequentially on error/non-JSON', async () => {
+    const calledUrls = [];
+    const capturedHeaders = [];
+
+    const mockFetch = async (url, init) => {
+      calledUrls.push(url);
+      capturedHeaders.push(init.headers);
+
+      if (url === DEFAULT_OVERPASS_MIRRORS[0]) {
+        return { ok: false, status: 503, statusText: 'Service Unavailable' };
+      }
+      if (url === DEFAULT_OVERPASS_MIRRORS[1]) {
+        return {
+          ok: true,
+          json: async () => {
+            throw new SyntaxError('Unexpected token < in JSON');
+          }
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          elements: [
+            { type: 'node', id: 77, lat: 53.2, lon: 50.1, tags: { name: 'Татнефть' } }
+          ]
+        })
+      };
+    };
+
+    const client = createOverpassClient({ fetchFn: mockFetch, logger: silentLogger });
+    const stations = await client.fetchStations({ lat: 53.2, lon: 50.1, requestLogger: silentLogger });
+
+    assert.deepEqual(calledUrls, DEFAULT_OVERPASS_MIRRORS);
+    assert.equal(capturedHeaders[0]['User-Agent'], 'SamaraFuelChecker/1.0');
+    assert.equal(capturedHeaders[0].Accept, 'application/json');
+    assert.equal(stations.length, 1);
+    assert.equal(stations[0].name, 'Татнефть');
+  });
+
+  it('filters out stations outside Samara Oblast bounds in aggregator', async () => {
+    const mockOverpass = createOverpassClient({
+      logger: silentLogger,
+      fetchFn: async () => ({
+        ok: true,
+        json: async () => ({
+          elements: [
+            { type: 'node', id: 1, lat: 53.1959, lon: 50.1002, tags: { name: 'Самара АЗС' } },
+            { type: 'node', id: 2, lat: 55.7558, lon: 37.6173, tags: { name: 'Москва АЗС' } }
+          ]
+        })
+      })
+    });
+
+    const aggregator = createAggregator({
+      overpassClient: mockOverpass,
+      externalAdapters: [],
+      reportStore: createReportStore(),
+      logger: silentLogger
+    });
+
+    const res = await aggregator.findNearbyStations({
+      lat: 53.1959,
+      lon: 50.1002,
+      radius: 5000,
+      requestLogger: silentLogger
+    });
+
+    assert.equal(res.stations.length, 1);
+    assert.equal(res.stations[0].name, 'Самара АЗС');
+  });
+});
+
+describe('Samara Oblast region bounds', () => {
+  it('accepts all 7 Samara Oblast cities and rejects coordinates outside bounds', () => {
+    assert.equal(SAMARA_CITIES.length, 7);
+    for (const city of SAMARA_CITIES) {
+      assert.equal(isInsideSamaraOblast(city.lat, city.lon), true, `${city.name} should be inside bounds`);
+    }
+
+    assert.equal(isInsideSamaraOblast(SAMARA_OBLAST_BOUNDS.minLat, SAMARA_OBLAST_BOUNDS.minLon), true);
+    assert.equal(isInsideSamaraOblast(55.7558, 37.6173), false); // Moscow
+    assert.equal(isInsideSamaraOblast(55.7961, 49.1064), false); // Kazan
+    assert.equal(isInsideSamaraOblast(NaN, 50.1), false);
+  });
+});
+
+describe('Station ratings (reportStore & aggregator)', () => {
+  it('stores ratings, computes average, and combines with external rating', () => {
+    const store = createReportStore();
+    assert.deepEqual(store.getStationRating('osm:node:1'), {
+      rating: null,
+      ratingCount: 0,
+      ratingSource: 'none'
+    });
+
+    store.addReport('osm:node:1', { status: 'working', rating: 5 });
+    store.addReport('osm:node:1', { status: 'queue', rating: 4 });
+    store.addReport('osm:node:1', { status: 'working' }); // no rating
+
+    assert.deepEqual(store.getStationRating('osm:node:1'), {
+      rating: 4.5,
+      ratingCount: 2,
+      ratingSource: 'users'
+    });
+
+    assert.throws(
+      () => store.addReport('osm:node:1', { status: 'working', rating: 6 }),
+      /Invalid rating/
+    );
+
+    const combined = combineStationRatings(
+      { source: '2gis', rating: 3.5, ratingCount: 2, ratingSource: '2gis' },
+      store.getStationRating('osm:node:1')
+    );
+    assert.equal(combined.rating, 4);
+    assert.equal(combined.ratingCount, 4);
+    assert.equal(combined.ratingSource, '2gis+users');
   });
 });

@@ -5,8 +5,12 @@ import { REPORT_TTL_MS } from './statusEngine.js';
 
 export const VALID_REPORT_TYPES = ['working', 'closed', 'no_fuel', 'queue'];
 
+export function isValidRating(rating) {
+  return typeof rating === 'number' && Number.isFinite(rating) && rating >= 1 && rating <= 5;
+}
+
 /**
- * Creates an in-memory + optional JSON file-backed store for crowdsourced station reports.
+ * Creates an in-memory + optional JSON file-backed store for crowdsourced station reports and ratings.
  */
 export function createReportStore(options = {}) {
   const { filePath = process.env.REPORTS_FILE || null } = options;
@@ -45,18 +49,39 @@ export function createReportStore(options = {}) {
   loadFromDisk();
 
   return {
-    addReport({ stationId, type, comment = '', userId = 'anonymous', timestamp = new Date().toISOString() }) {
+    addReport(stationIdOrPayload, maybePayload) {
+      const payload =
+        typeof stationIdOrPayload === 'string'
+          ? { ...(maybePayload || {}), stationId: stationIdOrPayload }
+          : (stationIdOrPayload || {});
+
+      const {
+        stationId,
+        type: rawType,
+        status: rawStatus,
+        rating = null,
+        comment = '',
+        userId = 'anonymous',
+        timestamp = new Date().toISOString()
+      } = payload;
+
+      const type = rawType ?? rawStatus;
+
       if (!stationId || typeof stationId !== 'string') {
         throw new Error('stationId is required');
       }
       if (!VALID_REPORT_TYPES.includes(type)) {
         throw new Error(`Invalid report type "${type}". Expected one of: ${VALID_REPORT_TYPES.join(', ')}`);
       }
+      if (rating !== null && rating !== undefined && !isValidRating(rating)) {
+        throw new Error('Invalid rating. Expected a number between 1 and 5');
+      }
 
       const report = {
         id: crypto.randomUUID(),
         stationId,
         type,
+        rating: rating !== null && rating !== undefined ? Number(rating) : null,
         comment: typeof comment === 'string' ? comment.trim().slice(0, 500) : '',
         userId: typeof userId === 'string' && userId.trim() ? userId.trim() : 'anonymous',
         timestamp: new Date(timestamp).toISOString()
@@ -68,6 +93,28 @@ export function createReportStore(options = {}) {
       saveToDisk();
 
       return report;
+    },
+
+    getStationRating(stationId) {
+      const list = reportsByStation.get(stationId) || [];
+      const ratings = list
+        .map((r) => r.rating)
+        .filter((r) => isValidRating(r));
+
+      if (ratings.length === 0) {
+        return {
+          rating: null,
+          ratingCount: 0,
+          ratingSource: 'none'
+        };
+      }
+
+      const sum = ratings.reduce((acc, r) => acc + r, 0);
+      return {
+        rating: Math.round((sum / ratings.length) * 10) / 10,
+        ratingCount: ratings.length,
+        ratingSource: 'users'
+      };
     },
 
     getReports(stationId, { maxAgeMs = REPORT_TTL_MS, now = new Date() } = {}) {
