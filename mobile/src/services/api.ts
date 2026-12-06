@@ -110,6 +110,20 @@ function normalizeBackendStation(raw: any): Station {
       : raw?.source
         ? [String(raw.source)]
         : undefined,
+    rating:
+      raw?.rating === null
+        ? null
+        : typeof raw?.rating === 'number' && Number.isFinite(raw.rating)
+          ? raw.rating
+          : undefined,
+    ratingCount:
+      typeof raw?.ratingCount === 'number' && Number.isFinite(raw.ratingCount)
+        ? raw.ratingCount
+        : undefined,
+    ratingSource:
+      typeof raw?.ratingSource === 'string' && raw.ratingSource.length > 0
+        ? raw.ratingSource
+        : undefined,
   };
 }
 
@@ -217,7 +231,10 @@ export async function submitStationReport(
     const backendPayload = {
       status: payload.status.toLowerCase(),
       comment: payload.comment,
-      fuelTypes: payload.fuel ? { [payload.fuel.toLowerCase()]: payload.status !== 'NO_FUEL' } : undefined,
+      fuelTypes: payload.fuelType
+        ? { [payload.fuelType.toLowerCase()]: payload.status !== 'NO_FUEL' }
+        : undefined,
+      ...(typeof payload.rating === 'number' ? { rating: payload.rating } : {}),
     };
     const response = await fetchWithTimeout(
       url,
@@ -249,7 +266,21 @@ export async function submitStationReport(
       ok: Boolean(raw?.ok ?? true),
       stationId,
       updatedStatus: mapBackendStatus(raw?.stationStatus?.status ?? raw?.updatedStatus),
-      updatedConfidence: Number(raw?.stationStatus?.confidence ?? raw?.updatedConfidence ?? 0),
+      confidence: Number(raw?.stationStatus?.confidence ?? raw?.updatedConfidence ?? raw?.confidence ?? 0),
+      updatedRating:
+        raw?.updatedRating === null
+          ? null
+          : typeof raw?.updatedRating === 'number' && Number.isFinite(raw.updatedRating)
+            ? raw.updatedRating
+            : typeof raw?.stationRating?.rating === 'number' && Number.isFinite(raw.stationRating.rating)
+              ? raw.stationRating.rating
+              : undefined,
+      updatedRatingCount:
+        typeof raw?.updatedRatingCount === 'number' && Number.isFinite(raw.updatedRatingCount)
+          ? raw.updatedRatingCount
+          : typeof raw?.stationRating?.ratingCount === 'number' && Number.isFinite(raw.stationRating.ratingCount)
+            ? raw.stationRating.ratingCount
+            : undefined,
     };
     logger.info('API', 'Station report accepted', {
       stationId,

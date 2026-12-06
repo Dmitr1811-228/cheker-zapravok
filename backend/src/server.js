@@ -1,17 +1,83 @@
 import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
 import crypto from 'node:crypto';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { logger as defaultLogger } from './logger.js';
-import { createReportStore, VALID_REPORT_TYPES } from './reportStore.js';
-import { createAggregator } from './sources/aggregator.js';
+import { createReportStore, isValidRating, VALID_REPORT_TYPES } from './reportStore.js';
+import { isInsideSamaraOblast, SAMARA_CITIES, SAMARA_OBLAST_BOUNDS } from './samaraRegion.js';
+import { combineStationRatings, createAggregator } from './sources/aggregator.js';
+import { DEFAULT_OVERPASS_MIRRORS } from './sources/overpass.js';
 import { evaluateOperationalStatus } from './statusEngine.js';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_INDEX_PATH = path.resolve(__dirname, '..', 'public', 'index.html');
 const MAX_BODY_BYTES = 64 * 1024;
 
 function setCorsHeaders(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Request-Id');
+}
+
+function getRussiaSourcesStatus() {
+  const hasTwoGisKey = Boolean(process.env.TWOGIS_API_KEY);
+  const hasYandexKey = Boolean(process.env.YANDEX_API_KEY);
+  const hasGoogleKey = Boolean(process.env.GOOGLE_PLACES_API_KEY);
+
+  return [
+    {
+      id: 'osm_overpass',
+      name: 'OSM Overpass (maps.mail.ru)',
+      availableInRussia: true,
+      status: 'available',
+      active: true,
+      requiresApiKey: false,
+      primaryEndpoint: DEFAULT_OVERPASS_MIRRORS[0],
+      mirrors: DEFAULT_OVERPASS_MIRRORS,
+      note: 'Работает в РФ без API-ключа; первым опрашивается российское зеркало maps.mail.ru'
+    },
+    {
+      id: '2gis',
+      name: '2GIS Catalog API',
+      availableInRussia: true,
+      status: hasTwoGisKey ? 'available' : 'requires_key',
+      active: hasTwoGisKey,
+      requiresApiKey: true,
+      primaryEndpoint: 'https://catalog.api.2gis.com/3.0/items',
+      note: 'Работает в РФ (требуется TWOGIS_API_KEY)'
+    },
+    {
+      id: 'yandex',
+      name: 'Яндекс Карты / Заправки',
+      availableInRussia: true,
+      status: hasYandexKey ? 'available' : 'requires_key',
+      active: hasYandexKey,
+      requiresApiKey: true,
+      primaryEndpoint: 'https://search-maps.yandex.ru/v1/',
+      note: 'Работает в РФ (требуется YANDEX_API_KEY)'
+    },
+    {
+      id: 'google_places',
+      name: 'Google Places API (New)',
+      availableInRussia: false,
+      status: 'limited_in_rf',
+      active: hasGoogleKey,
+      requiresApiKey: true,
+      primaryEndpoint: 'https://places.googleapis.com/v1/places:searchNearby',
+      note: 'Ограничен в РФ из-за ограничений биллинга Google Cloud'
+    },
+    {
+      id: 'tomtom_here',
+      name: 'TomTom / HERE',
+      availableInRussia: false,
+      status: 'limited_in_rf',
+      active: false,
+      requiresApiKey: true,
+      primaryEndpoint: null,
+      note: 'Ограниченное покрытие и коммерческие ограничения в РФ'
+    }
+  ];
 }
 
 function sendJson(res, statusCode, payload) {
@@ -96,6 +162,21 @@ export function createServer(options = {}) {
     const pathname = url.pathname;
 
     try {
+      // GET / or /index.html -> built-in Russian Web UI
+      if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
+        if (!fs.existsSync(PUBLIC_INDEX_PATH)) {
+          sendJson(res, 404, { error: 'Web UI not found' });
+          return;
+        }
+        const html = fs.readFileSync(PUBLIC_INDEX_PATH, 'utf8');
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Length': Buffer.byteLength(html)
+        });
+        res.end(html);
+        return;
+      }
+
       // GET /health
       if (req.method === 'GET' && pathname === '/health') {
         sendJson(res, 200, {
@@ -135,6 +216,13 @@ export function createServer(options = {}) {
           sendJson(res, 400, { error: 'Invalid "radius" parameter (must be between 100 and 50000 meters)' });
           return;
         }
+        if (!isInsideSamaraOblast(lat, lon)) {
+          sendJson(res, 400, {
+            error: 'Сервис работает только по Самарской области',
+            bounds: SAMARA_OBLAST_BOUNDS
+          });
+          return;
+        }
 
         const onlyWorking = onlyWorkingRaw === 'true' || onlyWorkingRaw === '1';
 
@@ -169,9 +257,16 @@ export function createServer(options = {}) {
           return;
         }
 
-        const report = reportStore.addReport({
-          stationId,
+        if (body.rating !== undefined && body.rating !== null && !isValidRating(body.rating)) {
+          sendJson(res, 400, {
+            error: 'Invalid "rating". Must be a number between 1 and 5'
+          });
+          return;
+        }
+
+        const report = reportStore.addReport(stationId, {
           type: body.type,
+          rating: body.rating ?? null,
           comment: body.comment,
           userId: body.userId
         });
@@ -183,16 +278,40 @@ export function createServer(options = {}) {
           externalStatus: knownStation?.externalStatus ?? null,
           reports: recentReports
         });
+        const ratingInfo = combineStationRatings(
+          knownStation,
+          reportStore.getStationRating(stationId)
+        );
 
         reqLogger.info('Crowdsourced report recorded', {
           stationId,
           type: report.type,
-          updatedStatus: statusInfo.status
+          rating: report.rating,
+          updatedStatus: statusInfo.status,
+          updatedRating: ratingInfo.rating
         });
 
         sendJson(res, 201, {
           report,
-          status: statusInfo
+          status: statusInfo,
+          stationStatus: statusInfo,
+          rating: ratingInfo.rating,
+          ratingCount: ratingInfo.ratingCount,
+          ratingSource: ratingInfo.ratingSource
+        });
+        return;
+      }
+
+      // GET /api/sources/status
+      if (req.method === 'GET' && pathname === '/api/sources/status') {
+        sendJson(res, 200, {
+          region: {
+            name: 'Самарская область',
+            bounds: SAMARA_OBLAST_BOUNDS,
+            cities: SAMARA_CITIES
+          },
+          timestamp: new Date().toISOString(),
+          sources: getRussiaSourcesStatus()
         });
         return;
       }

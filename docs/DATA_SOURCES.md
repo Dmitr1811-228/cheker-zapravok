@@ -9,7 +9,11 @@ This document explains where gas station data comes from, which external APIs ar
 ## 1. Источники данных / Data Sources
 
 ### 1.1 OpenStreetMap Overpass API (Базовый бесплатный источник / Default Free Source)
-- **URL:** `https://overpass-api.de/api/interpreter` (настраивается через `OVERPASS_ENDPOINT`)
+- **Зеркала по умолчанию (последовательный fallback):**
+  1. `https://maps.mail.ru/osm/tools/overpass/api/interpreter` (российское зеркало, проверено в РФ с HTTP 200)
+  2. `https://overpass-api.de/api/interpreter`
+  3. `https://overpass.kumi.systems/api/interpreter`
+  (можно переопределить через `OVERPASS_ENDPOINT`)
 - **Ключ API:** Не требуется / Not required.
 - **Что даёт:**
   - Координаты (`node`, `way`, `relation` с `amenity=fuel`)
@@ -46,6 +50,24 @@ This document explains where gas station data comes from, which external APIs ar
 - **HERE:** `Fuel Stations` / `Discover` API (`fuelType`, часы работы, цены в поддерживаемых регионах).
 - **TomTom:** `Search API (Category: Petrol Station)` + `EV/Fuel` расширения.
 - Благодаря единому интерфейсу адаптеров в `backend/src/sources/externalAdapters.js`, их можно подключить аналогично адаптерам Google/2GIS/Yandex, возвращая нормализованный объект станции.
+
+### 1.6 Проверенная доступность источников в РФ (`GET /api/sources/status`)
+| Источник | Доступность в РФ | Требуется API-ключ | Примечание |
+|---|---|---|---|
+| **OSM Overpass (`maps.mail.ru`)** | ✅ Работает в РФ | Нет | Основное российское зеркало, работает «из коробки», fallback на `overpass-api.de` и `overpass.kumi.systems` |
+| **2GIS Catalog API** | ✅ Работает в РФ | Да (`TWOGIS_API_KEY`) | Актуальные данные по Самарской области и РФ |
+| **Яндекс Карты / Заправки** | ✅ Работает в РФ | Да (`YANDEX_API_KEY`) | Поиск организаций АЗС, расписание, адреса |
+| **Google Places API (New)** | ⚠️ Ограничен в РФ | Да (`GOOGLE_PLACES_API_KEY`) | Ограничен в РФ из-за ограничений биллинга Google Cloud |
+| **TomTom / HERE** | ⚠️ Ограничен в РФ | Да | Ограниченное покрытие и коммерческие ограничения в РФ |
+
+### 1.7 Ограничение по региону: Самарская область (`samaraRegion.js`)
+- Сервис работает строго в границах Самарской области: `lat ∈ [51.75, 54.70]`, `lon ∈ [47.90, 52.55]`.
+- Координаты вне области отклоняются на `GET /api/stations/nearby` с кодом `400` (`Сервис работает только по Самарской области`), а агрегатор отфильтровывает внешние станции за пределами региона.
+- Встроенные города в Web UI (`GET /`): Самара, Тольятти, Сызрань, Новокуйбышевск, Чапаевск, Жигулёвск, Кинель.
+
+### 1.8 Рейтинг АЗС (`reportStore.js`, `aggregator.js`)
+- Пользователи могут передавать опциональную оценку `rating` (от `1` до `5`) в `POST /api/stations/:id/report`.
+- `aggregator.js` объединяет внешний рейтинг (если передан адаптером) и пользовательские оценки в поля `rating`, `ratingCount`, `ratingSource`.
 
 ---
 
