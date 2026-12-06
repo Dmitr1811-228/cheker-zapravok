@@ -33,6 +33,8 @@ const FUEL_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'lpg', label: 'Газ (LPG)' },
 ];
 
+const RATING_OPTIONS = [1, 2, 3, 4, 5] as const;
+
 export const ReportModal: React.FC<ReportModalProps> = ({
   visible,
   station,
@@ -42,6 +44,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
 }) => {
   const [selectedStatus, setSelectedStatus] = useState<ReportStatus>('WORKING');
   const [selectedFuel, setSelectedFuel] = useState<string | undefined>(undefined);
+  const [selectedRating, setSelectedRating] = useState<number | undefined>(undefined);
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +53,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
     if (visible) {
       setSelectedStatus('WORKING');
       setSelectedFuel(undefined);
+      setSelectedRating(undefined);
       setComment('');
       setError(null);
       setSubmitting(false);
@@ -68,6 +72,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
       await onSubmit(station.id, {
         status: selectedStatus,
         ...(selectedFuel ? { fuelType: selectedFuel } : {}),
+        ...(typeof selectedRating === 'number' ? { rating: selectedRating } : {}),
         ...(trimmedComment ? { comment: trimmedComment } : {}),
       });
       onClose();
@@ -143,6 +148,38 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                     ]}
                   >
                     {fuel.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={[styles.sectionLabel, { color: theme.text }]}>
+            Оценка АЗС (1–5)
+          </Text>
+          <View style={styles.ratingRow}>
+            {RATING_OPTIONS.map((star) => {
+              const filled = selectedRating !== undefined && star <= selectedRating;
+              const isSelected = selectedRating === star;
+              return (
+                <Pressable
+                  key={star}
+                  onPress={() => setSelectedRating(isSelected ? undefined : star)}
+                  style={[
+                    styles.starButton,
+                    {
+                      backgroundColor: filled ? '#FEF3C7' : theme.surfaceSecondary,
+                      borderColor: filled ? '#F59E0B' : theme.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.starText,
+                      { color: filled ? '#D97706' : theme.textSecondary },
+                    ]}
+                  >
+                    ★ {star}
                   </Text>
                 </Pressable>
               );
@@ -261,6 +298,21 @@ const styles = StyleSheet.create({
   fuelChipText: {
     fontSize: 13,
     fontWeight: '600',
+  },
+  ratingRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  starButton: {
+    flex: 1,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingVertical: 9,
+    alignItems: 'center',
+  },
+  starText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   input: {
     borderWidth: 1,

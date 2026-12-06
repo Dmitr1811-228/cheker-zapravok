@@ -6,6 +6,7 @@ import {
   filterStations,
   formatConfidence,
   formatDistance,
+  formatRating,
   getStatusMeta,
   sortStationsByDistance,
 } from '../src/utils/stationFilters.ts';
@@ -90,6 +91,17 @@ describe('formatConfidence', () => {
     assert.equal(formatConfidence(92), '92%');
     assert.equal(formatConfidence(120), '100%');
     assert.equal(formatConfidence(-5), '0%');
+  });
+});
+
+describe('formatRating', () => {
+  it('formats rating with count and handles missing ratings', () => {
+    assert.equal(formatRating(4.6, 12), '★ 4.6 (12)');
+    assert.equal(formatRating(5, 1), '★ 5.0 (1)');
+    assert.equal(formatRating(4.2), '★ 4.2');
+    assert.equal(formatRating(null, 0), 'Нет оценок');
+    assert.equal(formatRating(undefined, undefined), 'Нет оценок');
+    assert.equal(formatRating(0, 0), 'Нет оценок');
   });
 });
 
