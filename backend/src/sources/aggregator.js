@@ -1,0 +1,218 @@
+import { logger as defaultLogger } from '../logger.js';
+import { evaluateOperationalStatus } from '../statusEngine.js';
+import { createOverpassClient } from './overpass.js';
+import { createExternalAdapters } from './externalAdapters.js';
+
+const EARTH_RADIUS_METERS = 6371000;
+const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const DEDUP_DISTANCE_METERS = 50;
+
+/**
+ * Calculates great-circle distance between two coordinates in meters using the Haversine formula.
+ */
+export function haversineDistanceMeters(lat1, lon1, lat2, lon2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(EARTH_RADIUS_METERS * c);
+}
+
+/**
+ * Normalizes a station name for fuzzy deduplication.
+ */
+function normalizeName(name) {
+  if (!name) return '';
+  return String(name)
+    .toLowerCase()
+    .replace(/["'«»„“]/g, '')
+    .replace(/\b(азс|azs|gas station|petrol|fuel)\b/gi, '')
+    .replace(/[^a-z0-9а-яё]+/gi, ' ')
+    .trim();
+}
+
+/**
+ * Checks whether two stations likely represent the same physical station.
+ */
+function areStationsDuplicate(a, b) {
+  const dist = haversineDistanceMeters(a.lat, a.lon, b.lat, b.lon);
+  if (dist > DEDUP_DISTANCE_METERS) return false;
+
+  const nameA = normalizeName(a.name);
+  const nameB = normalizeName(b.name);
+
+  if (!nameA || !nameB) return dist <= 25;
+  if (nameA === nameB) return true;
+  if (nameA.includes(nameB) || nameB.includes(nameA)) return true;
+  return dist <= 20;
+}
+
+/**
+ * Merges an incoming station record into an existing canonical station record.
+ */
+function mergeStationRecord(existing, incoming) {
+  const sources = new Set([...(existing.sources || [existing.source]), incoming.source]);
+  const fuels = new Set([...(existing.fuels || []), ...(incoming.fuels || [])]);
+
+  return {
+    ...existing,
+    brand: existing.brand || incoming.brand || null,
+    address: existing.address || incoming.address || null,
+    openingHours: existing.openingHours || incoming.openingHours || null,
+    externalStatus: incoming.externalStatus || existing.externalStatus || null,
+    phone: existing.phone || incoming.phone || null,
+    website: existing.website || incoming.website || null,
+    fuels: Array.from(fuels).sort(),
+    sources: Array.from(sources)
+  };
+}
+
+/**
+ * Deduplicates an array of station records by proximity and name similarity.
+ */
+export function deduplicateStations(stations) {
+  const merged = [];
+
+  for (const station of stations) {
+    const matchIdx = merged.findIndex((existing) => areStationsDuplicate(existing, station));
+    if (matchIdx === -1) {
+      merged.push({
+        ...station,
+        sources: station.sources ? [...station.sources] : [station.source],
+        fuels: station.fuels ? [...station.fuels] : []
+      });
+    } else {
+      merged[matchIdx] = mergeStationRecord(merged[matchIdx], station);
+    }
+  }
+
+  return merged;
+}
+
+/**
+ * Creates the station aggregator combining Overpass, external adapters, caching, and statusEngine.
+ */
+export function createAggregator(options = {}) {
+  const {
+    overpassClient = createOverpassClient(),
+    externalAdapters = createExternalAdapters(),
+    reportStore,
+    cacheTtlMs = DEFAULT_CACHE_TTL_MS,
+    logger = defaultLogger
+  } = options;
+
+  const overpassCache = new Map();
+  const knownStations = new Map();
+
+  function getCacheKey(lat, lon, radius) {
+    return `${lat.toFixed(3)}:${lon.toFixed(3)}:${Math.round(radius / 100) * 100}`;
+  }
+
+  async function getOverpassStationsCached({ lat, lon, radius, requestLogger, nowMs }) {
+    const key = getCacheKey(lat, lon, radius);
+    const cached = overpassCache.get(key);
+    if (cached && nowMs - cached.timestamp < cacheTtlMs) {
+      requestLogger.debug('Overpass cache hit', { key, count: cached.stations.length });
+      return { stations: cached.stations, cacheHit: true };
+    }
+
+    const stations = await overpassClient.fetchStations({ lat, lon, radius, requestLogger });
+    if (stations.length > 0) {
+      overpassCache.set(key, { timestamp: nowMs, stations });
+    }
+    return { stations, cacheHit: false };
+  }
+
+  return {
+    async findNearbyStations({
+      lat,
+      lon,
+      radius = 5000,
+      onlyWorking = false,
+      fuel = '',
+      now = new Date(),
+      requestLogger = logger
+    }) {
+      const nowDate = now instanceof Date ? now : new Date(now);
+      const nowMs = nowDate.getTime();
+
+      const overpassPromise = getOverpassStationsCached({ lat, lon, radius, requestLogger, nowMs });
+      const adapterPromises = externalAdapters.map((adapter) =>
+        adapter.fetchStations({ lat, lon, radius, requestLogger })
+      );
+
+      const [overpassResult, ...adapterResults] = await Promise.all([
+        overpassPromise,
+        ...adapterPromises
+      ]);
+
+      const rawStations = [
+        ...overpassResult.stations,
+        ...adapterResults.flat()
+      ];
+
+      const deduped = deduplicateStations(rawStations);
+
+      const enriched = deduped.map((station) => {
+        knownStations.set(station.id, station);
+        const reports = reportStore ? reportStore.getReports(station.id, { now: nowDate }) : [];
+        const statusInfo = evaluateOperationalStatus({
+          openingHours: station.openingHours,
+          externalStatus: station.externalStatus,
+          reports,
+          now: nowDate
+        });
+
+        return {
+          ...station,
+          distanceMeters: haversineDistanceMeters(lat, lon, station.lat, station.lon),
+          status: statusInfo.status,
+          isWorking: statusInfo.isWorking,
+          confidence: statusInfo.confidence,
+          reasons: statusInfo.reasons,
+          lastReportedAt: statusInfo.lastReportedAt,
+          reportCount: statusInfo.reportCount
+        };
+      });
+
+      const fuelFilter = typeof fuel === 'string' ? fuel.trim().toLowerCase() : '';
+
+      const filtered = enriched.filter((station) => {
+        if (onlyWorking && !station.isWorking) return false;
+        if (fuelFilter) {
+          const hasFuel = (station.fuels || []).some((f) => {
+            const fl = f.toLowerCase();
+            return fl === fuelFilter || fl === `octane_${fuelFilter}`;
+          });
+          if (!hasFuel) return false;
+        }
+        return true;
+      });
+
+      filtered.sort((a, b) => a.distanceMeters - b.distanceMeters);
+
+      return {
+        stations: filtered,
+        meta: {
+          cacheHit: overpassResult.cacheHit,
+          totalBeforeFilter: enriched.length,
+          activeSources: [
+            'osm',
+            ...externalAdapters.filter((a) => a.isEnabled()).map((a) => a.name)
+          ]
+        }
+      };
+    },
+
+    getKnownStation(stationId) {
+      return knownStations.get(stationId) || null;
+    },
+
+    clearCache() {
+      overpassCache.clear();
+    }
+  };
+}

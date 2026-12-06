@@ -1,0 +1,14 @@
+{
+  "name": "fuel-checker-backend",
+  "version": "1.0.0",
+  "description": "Zero-dependency Node.js ESM backend for checking real-time operational status of gas stations",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test tests/*.test.js"
+  }
+}

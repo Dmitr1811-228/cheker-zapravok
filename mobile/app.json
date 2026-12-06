@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "Чекер заправок",
+    "slug": "fuel-station-checker",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Приложению нужен доступ к геолокации для поиска ближайших работающих АЗС."
+      }
+    },
+    "android": {
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Приложению нужен доступ к геолокации для поиска ближайших работающих АЗС."
+        }
+      ]
+    ]
+  }
+}
