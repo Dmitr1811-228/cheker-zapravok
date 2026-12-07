@@ -151,7 +151,8 @@ describe('Overpass client & Aggregator', () => {
       overpassClient,
       externalAdapters: [],
       reportStore,
-      logger: silentLogger
+      logger: silentLogger,
+      disableExternalEnrichment: true
     });
 
     const nightTime = new Date('2026-12-06T23:00:00');
@@ -262,7 +263,8 @@ describe('Overpass client & Aggregator', () => {
       overpassClient: mockOverpass,
       externalAdapters: [],
       reportStore: createReportStore(),
-      logger: silentLogger
+      logger: silentLogger,
+      disableExternalEnrichment: true
     });
 
     const res = await aggregator.findNearbyStations({
@@ -315,7 +317,8 @@ describe('Overpass client & Aggregator', () => {
       overpassClient: mockOverpass,
       externalAdapters: [],
       reportStore: createReportStore(),
-      logger: silentLogger
+      logger: silentLogger,
+      disableExternalEnrichment: true
     });
 
     const res = await aggregator.findNearbyStations({

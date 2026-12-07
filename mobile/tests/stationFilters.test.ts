@@ -6,6 +6,7 @@ import {
   filterStations,
   formatConfidence,
   formatDistance,
+  formatDriveTime,
   formatFuelLabel,
   formatRating,
   getStatusMeta,
@@ -83,6 +84,27 @@ describe('formatDistance', () => {
   it('handles invalid or negative distances', () => {
     assert.equal(formatDistance(-10), '—');
     assert.equal(formatDistance(Number.NaN), '—');
+  });
+});
+
+describe('formatDriveTime', () => {
+  it('formats drive time with route distance in km or meters', () => {
+    assert.equal(formatDriveTime(6, 3200), '🚗 ~6 мин (3.2 км по дорогам)');
+    assert.equal(formatDriveTime(2.4, 850), '🚗 ~2 мин (850 м по дорогам)');
+  });
+
+  it('formats drive time without route distance when unavailable', () => {
+    assert.equal(formatDriveTime(6), '🚗 ~6 мин');
+    assert.equal(formatDriveTime(0.4, null), '🚗 ~1 мин');
+    assert.equal(formatDriveTime(5, 0), '🚗 ~5 мин');
+  });
+
+  it('returns null when drive time is unavailable or invalid', () => {
+    assert.equal(formatDriveTime(null, 3200), null);
+    assert.equal(formatDriveTime(undefined, undefined), null);
+    assert.equal(formatDriveTime(0, 1000), null);
+    assert.equal(formatDriveTime(-3, 1000), null);
+    assert.equal(formatDriveTime(Number.NaN, 1000), null);
   });
 });
 
