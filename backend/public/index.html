@@ -588,6 +588,13 @@
         ? `<a class="ext-link-btn" href="${escapeHtml(yandexUrl)}" target="_blank" rel="noopener noreferrer">Отзывы и рейтинг на Яндекс Картах ↗</a>`
         : `<a class="ext-link-btn" href="${escapeHtml(yandexUrl)}" target="_blank" rel="noopener noreferrer">Яндекс Карты ↗</a>`;
 
+      const driveHtml = st.driveTimeMinutes != null
+        ? `<span>🚗 ~${escapeHtml(st.driveTimeMinutes)} мин (${(Number(st.routeDistanceMeters ?? st.distanceMeters) / 1000).toFixed(1)} км по дорогам, без пробок)</span>`
+        : `<span>📏 ${formatDistance(st.distanceMeters)}</span>`;
+
+      const addressText = st.address || st.streetHint || 'Адрес не указан';
+      const addressHtml = `<div style="font-size:0.88rem; font-weight:500; color:#e2e8f0;">📍 ${escapeHtml(addressText)}</div>`;
+
       card.innerHTML = `
         <div class="card-head">
           <div>
@@ -596,12 +603,12 @@
           </div>
           <span class="badge badge-${escapeHtml(st.status)}">${escapeHtml(statusLabel)} (${st.confidence}%)</span>
         </div>
+        ${addressHtml}
         <div class="meta-row">
           ${ratingHtml}
-          <span>📏 ${formatDistance(st.distanceMeters)}</span>
+          ${driveHtml}
           ${st.openingHours ? `<span>🕒 ${escapeHtml(st.openingHours)}</span>` : ''}
         </div>
-        ${st.address ? `<div style="font-size:0.85rem; color:#cbd5e1;">📌 ${escapeHtml(st.address)}</div>` : ''}
         <div class="fuels-row">${fuelsHtml}</div>
         ${reasonsHtml ? `<ul class="reasons">${reasonsHtml}</ul>` : ''}
         <div class="card-actions">

@@ -130,6 +130,22 @@ function normalizeBackendStation(raw: any): Station {
         : undefined,
     fuelUnverified:
       typeof raw?.fuelUnverified === 'boolean' ? raw.fuelUnverified : undefined,
+    driveTimeMinutes:
+      raw?.driveTimeMinutes === null
+        ? null
+        : typeof raw?.driveTimeMinutes === 'number' && Number.isFinite(raw.driveTimeMinutes)
+          ? raw.driveTimeMinutes
+          : undefined,
+    routeDistanceMeters:
+      raw?.routeDistanceMeters === null
+        ? null
+        : typeof raw?.routeDistanceMeters === 'number' && Number.isFinite(raw.routeDistanceMeters)
+          ? raw.routeDistanceMeters
+          : undefined,
+    trafficNote:
+      typeof raw?.trafficNote === 'string' && raw.trafficNote.trim().length > 0
+        ? raw.trafficNote.trim()
+        : undefined,
   };
 }
 

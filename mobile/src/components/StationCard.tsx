@@ -5,6 +5,7 @@ import type { Station } from '../types/station';
 import {
   formatConfidence,
   formatDistance,
+  formatDriveTime,
   formatFuelLabel,
   formatRating,
   getStatusMeta,
@@ -22,6 +23,10 @@ export const StationCard: React.FC<StationCardProps> = ({
   const statusMeta = getStatusMeta(station.status);
   const confidenceText = formatConfidence(station.confidence);
   const distanceText = formatDistance(station.distanceMeters);
+  const driveTimeText = formatDriveTime(station.driveTimeMinutes, station.routeDistanceMeters);
+  const addressText = station.address?.trim()
+    ? `📍 ${station.address.trim()}`
+    : '📍 Адрес не указан';
   const hasRating = station.rating != null;
   const formattedRating = hasRating
     ? formatRating(station.rating, station.ratingCount)
@@ -49,16 +54,34 @@ export const StationCard: React.FC<StationCardProps> = ({
           <Text style={[styles.name, { color: theme.text }]} numberOfLines={2}>
             {station.name}
           </Text>
-          {(station.brand || station.address) && (
-            <Text style={[styles.subtitle, { color: theme.textSecondary }]} numberOfLines={2}>
-              {[station.brand, station.address].filter(Boolean).join(' • ')}
+          {station.brand && (
+            <Text style={[styles.subtitle, { color: theme.textSecondary }]} numberOfLines={1}>
+              {station.brand}
             </Text>
           )}
+          <Text style={[styles.subtitle, { color: theme.textSecondary }]} numberOfLines={2}>
+            {addressText}
+          </Text>
         </View>
         <View style={[styles.distancePill, { backgroundColor: theme.surfaceSecondary }]}>
           <Text style={[styles.distanceText, { color: theme.text }]}>{distanceText}</Text>
         </View>
       </View>
+
+      {driveTimeText && (
+        <View style={styles.driveTimeRow}>
+          <View style={[styles.driveTimeBadge, { backgroundColor: theme.surfaceSecondary }]}>
+            <Text style={[styles.driveTimeBadgeText, { color: theme.text }]}>
+              {driveTimeText}
+            </Text>
+          </View>
+          {station.trafficNote && (
+            <Text style={[styles.trafficNoteText, { color: theme.textSecondary }]} numberOfLines={1}>
+              {station.trafficNote}
+            </Text>
+          )}
+        </View>
+      )}
 
       <View style={styles.statusRow}>
         <View style={styles.badgesGroup}>
@@ -186,6 +209,25 @@ const styles = StyleSheet.create({
   distanceText: {
     fontSize: 13,
     fontWeight: '700',
+  },
+  driveTimeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  driveTimeBadge: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  driveTimeBadgeText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  trafficNoteText: {
+    flex: 1,
+    fontSize: 12,
   },
   statusRow: {
     flexDirection: 'row',

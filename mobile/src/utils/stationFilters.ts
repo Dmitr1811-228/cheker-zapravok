@@ -83,6 +83,28 @@ export function formatDistance(meters: number): string {
 }
 
 /**
+ * Formats estimated driving time and optional route distance into a badge string
+ * (e.g. "🚗 ~6 мин (3.2 км по дорогам)"), or returns null when unavailable.
+ */
+export function formatDriveTime(
+  minutes?: number | null,
+  routeDistanceMeters?: number | null,
+): string | null {
+  if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes <= 0) {
+    return null;
+  }
+  const roundedMinutes = Math.max(1, Math.round(minutes));
+  if (
+    typeof routeDistanceMeters === 'number' &&
+    Number.isFinite(routeDistanceMeters) &&
+    routeDistanceMeters > 0
+  ) {
+    return `🚗 ~${roundedMinutes} мин (${formatDistance(routeDistanceMeters)} по дорогам)`;
+  }
+  return `🚗 ~${roundedMinutes} мин`;
+}
+
+/**
  * Normalizes confidence (0..1 or 0..100) into a percentage string (e.g. "85%").
  */
 export function formatConfidence(confidence: number): string {
