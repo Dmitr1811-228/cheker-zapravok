@@ -28,6 +28,9 @@ export interface Station {
   ratingSource?: string;
   yandexMapsUrl?: string;
   fuelUnverified?: boolean;
+  driveTimeMinutes?: number | null;
+  routeDistanceMeters?: number | null;
+  trafficNote?: string;
 }
 
 export interface NearbyResponse {

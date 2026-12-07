@@ -42,7 +42,8 @@ describe('HTTP Server integration tests', () => {
       overpassClient: mockOverpassClient,
       externalAdapters: [],
       reportStore,
-      logger
+      logger,
+      disableExternalEnrichment: true
     });
 
     server = createServer({ logger, reportStore, aggregator });

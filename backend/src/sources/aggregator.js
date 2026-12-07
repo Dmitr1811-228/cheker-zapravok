@@ -3,6 +3,10 @@ import { isInsideSamaraOblast } from '../samaraRegion.js';
 import { evaluateOperationalStatus } from '../statusEngine.js';
 import { createOverpassClient } from './overpass.js';
 import { createExternalAdapters } from './externalAdapters.js';
+import {
+  enrichDrivingMetrics as defaultEnrichDrivingMetrics,
+  enrichAddresses as defaultEnrichAddresses
+} from './routingAndGeo.js';
 
 const EARTH_RADIUS_METERS = 6371000;
 const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
@@ -152,7 +156,12 @@ export function createAggregator(options = {}) {
     externalAdapters = createExternalAdapters(),
     reportStore,
     cacheTtlMs = DEFAULT_CACHE_TTL_MS,
-    logger = defaultLogger
+    logger = defaultLogger,
+    routingGeo = {
+      enrichDrivingMetrics: defaultEnrichDrivingMetrics,
+      enrichAddresses: defaultEnrichAddresses
+    },
+    disableExternalEnrichment = false
   } = options;
 
   const overpassCache = new Map();
@@ -292,8 +301,26 @@ export function createAggregator(options = {}) {
         return a.distanceMeters - b.distanceMeters;
       });
 
+      let finalStations = filtered;
+      if (!disableExternalEnrichment && finalStations.length > 0) {
+        if (typeof routingGeo?.enrichDrivingMetrics === 'function') {
+          finalStations = await routingGeo.enrichDrivingMetrics({
+            originLat: lat,
+            originLon: lon,
+            stations: finalStations,
+            logger: requestLogger
+          });
+        }
+        if (typeof routingGeo?.enrichAddresses === 'function') {
+          finalStations = await routingGeo.enrichAddresses({
+            stations: finalStations,
+            logger: requestLogger
+          });
+        }
+      }
+
       return {
-        stations: filtered,
+        stations: finalStations,
         meta: {
           cacheHit: overpassResult.cacheHit,
           totalBeforeFilter: enriched.length,
