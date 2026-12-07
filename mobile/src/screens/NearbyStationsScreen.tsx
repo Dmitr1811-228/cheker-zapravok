@@ -14,11 +14,10 @@ import {
   View,
 } from 'react-native';
 import { LogsModal } from '../components/LogsModal';
-import { ReportModal } from '../components/ReportModal';
 import { StationCard } from '../components/StationCard';
-import { API_BASE_URL, fetchNearbyStations, submitStationReport } from '../services/api';
+import { API_BASE_URL, fetchNearbyStations } from '../services/api';
 import { getTheme } from '../theme/colors';
-import type { CityPreset, ReportPayload, Station } from '../types/station';
+import type { CityPreset, Station } from '../types/station';
 import { logger } from '../utils/logger';
 import {
   filterStations,
@@ -60,7 +59,6 @@ export const NearbyStationsScreen: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [selectedStation, setSelectedStation] = useState<Station | null>(null);
   const [logsVisible, setLogsVisible] = useState(false);
 
   const loadStations = useCallback(
@@ -132,35 +130,6 @@ export const NearbyStationsScreen: React.FC = () => {
     logger.info('Location', 'City preset selected', { city: city.label });
     setError(null);
     setCoords({ lat: city.lat, lon: city.lon, label: city.label });
-  };
-
-  const handleSubmitReport = async (stationId: string, payload: ReportPayload) => {
-    const result = await submitStationReport(stationId, {
-      ...payload,
-      lat: coords.lat,
-      lon: coords.lon,
-    });
-
-    if (
-      result.updatedStatus ||
-      result.updatedRating !== undefined ||
-      result.updatedRatingCount !== undefined
-    ) {
-      setStations((prev) =>
-        prev.map((item) =>
-          item.id === stationId
-            ? {
-                ...item,
-                status: result.updatedStatus ?? item.status,
-                confidence: result.confidence ?? item.confidence,
-                rating: result.updatedRating !== undefined ? result.updatedRating : item.rating,
-                ratingCount: result.updatedRatingCount ?? item.ratingCount,
-              }
-            : item,
-        ),
-      );
-    }
-    await loadStations(coords.lat, coords.lon, true);
   };
 
   const visibleStations = useMemo(() => {
@@ -332,19 +301,10 @@ export const NearbyStationsScreen: React.FC = () => {
             <StationCard
               station={item}
               theme={theme}
-              onReportPress={setSelectedStation}
             />
           )}
         />
       )}
-
-      <ReportModal
-        visible={selectedStation !== null}
-        station={selectedStation}
-        theme={theme}
-        onClose={() => setSelectedStation(null)}
-        onSubmit={handleSubmitReport}
-      />
 
       <LogsModal
         visible={logsVisible}
