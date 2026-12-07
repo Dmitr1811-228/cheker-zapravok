@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { AppTheme } from '../theme/colors';
 import type { Station } from '../types/station';
 import {
@@ -13,20 +13,26 @@ import {
 interface StationCardProps {
   station: Station;
   theme: AppTheme;
-  onReportPress: (station: Station) => void;
 }
 
 export const StationCard: React.FC<StationCardProps> = ({
   station,
   theme,
-  onReportPress,
 }) => {
   const statusMeta = getStatusMeta(station.status);
   const confidenceText = formatConfidence(station.confidence);
   const distanceText = formatDistance(station.distanceMeters);
-  const formattedRating = formatRating(station.rating, station.ratingCount);
-  const hasRating = formattedRating.startsWith('★');
-  const ratingBadgeText = hasRating ? formattedRating : `★ ${formattedRating}`;
+  const hasRating = station.rating != null;
+  const formattedRating = hasRating
+    ? formatRating(station.rating, station.ratingCount)
+    : '';
+  const showRatingBadge = hasRating && formattedRating.startsWith('★');
+
+  const handleOpenYandexMaps = () => {
+    if (station.yandexMapsUrl) {
+      Linking.openURL(station.yandexMapsUrl).catch(() => {});
+    }
+  };
 
   return (
     <View
@@ -62,23 +68,44 @@ export const StationCard: React.FC<StationCardProps> = ({
               {statusMeta.label}
             </Text>
           </View>
-          <View
-            style={[
-              styles.ratingBadge,
-              {
-                backgroundColor: hasRating ? '#FEF3C7' : theme.surfaceSecondary,
-              },
-            ]}
-          >
-            <Text
+          {showRatingBadge ? (
+            <View
               style={[
-                styles.ratingBadgeText,
-                { color: hasRating ? '#92400E' : theme.textSecondary },
+                styles.ratingBadge,
+                { backgroundColor: '#FEF3C7' },
               ]}
             >
-              {ratingBadgeText}
-            </Text>
-          </View>
+              <Text style={[styles.ratingBadgeText, { color: '#92400E' }]}>
+                {formattedRating}
+              </Text>
+            </View>
+          ) : station.yandexMapsUrl ? (
+            <Pressable
+              onPress={handleOpenYandexMaps}
+              style={({ pressed }) => [
+                styles.ratingBadge,
+                {
+                  backgroundColor: theme.surfaceSecondary,
+                  opacity: pressed ? 0.75 : 1,
+                },
+              ]}
+            >
+              <Text style={[styles.ratingBadgeText, { color: theme.primary }]}>
+                Яндекс Карты ↗
+              </Text>
+            </Pressable>
+          ) : (
+            <View
+              style={[
+                styles.ratingBadge,
+                { backgroundColor: theme.surfaceSecondary },
+              ]}
+            >
+              <Text style={[styles.ratingBadgeText, { color: theme.textSecondary }]}>
+                Яндекс Карты ↗
+              </Text>
+            </View>
+          )}
         </View>
         <Text style={[styles.confidenceText, { color: theme.textSecondary }]}>
           Уверенность: {confidenceText}
@@ -115,29 +142,13 @@ export const StationCard: React.FC<StationCardProps> = ({
         </View>
       )}
 
-      <View style={styles.footerRow}>
-        {station.openingHours ? (
+      {station.openingHours && (
+        <View style={styles.footerRow}>
           <Text style={[styles.hoursText, { color: theme.textSecondary }]} numberOfLines={1}>
             Режим: {station.openingHours}
           </Text>
-        ) : (
-          <View />
-        )}
-        <Pressable
-          onPress={() => onReportPress(station)}
-          style={({ pressed }) => [
-            styles.reportButton,
-            {
-              backgroundColor: theme.primary,
-              opacity: pressed ? 0.85 : 1,
-            },
-          ]}
-        >
-          <Text style={[styles.reportButtonText, { color: theme.primaryText }]}>
-            Сообщить статус
-          </Text>
-        </Pressable>
-      </View>
+        </View>
+      )}
     </View>
   );
 };
@@ -257,14 +268,5 @@ const styles = StyleSheet.create({
   hoursText: {
     flex: 1,
     fontSize: 12,
-  },
-  reportButton: {
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
-  reportButtonText: {
-    fontSize: 13,
-    fontWeight: '700',
   },
 });
