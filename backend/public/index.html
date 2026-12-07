@@ -245,52 +245,43 @@
       font-size: 0.75rem;
       color: var(--text);
     }
+    .fuel-tag-unverified {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+    }
     .reasons {
       margin: 0;
       padding-left: 16px;
       font-size: 0.8rem;
       color: var(--muted);
     }
-    .report-box {
+    .card-actions {
       border-top: 1px solid var(--border);
       padding-top: 10px;
       margin-top: auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
     }
-    .report-toggle {
-      background: none;
+    .ext-link-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--surface-2);
       border: 1px solid var(--border);
       color: var(--accent);
       border-radius: 8px;
-      padding: 6px 10px;
+      padding: 7px 11px;
       font-size: 0.82rem;
-      cursor: pointer;
-      width: 100%;
+      font-weight: 500;
+      text-decoration: none;
+      transition: 0.15s;
     }
-    .report-form {
-      display: none;
-      flex-direction: column;
-      gap: 8px;
-      margin-top: 10px;
-    }
-    .report-form.open { display: flex; }
-    .stars {
-      display: flex;
-      gap: 4px;
-      align-items: center;
-    }
-    .star-btn {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      border-radius: 6px;
-      padding: 4px 8px;
-      cursor: pointer;
-      font-size: 0.9rem;
-    }
-    .star-btn.selected {
-      color: #fbbf24;
-      border-color: #fbbf24;
-      background: rgba(251, 191, 36, 0.12);
+    .ext-link-btn:hover {
+      background: #30415a;
+      border-color: var(--accent);
     }
     table {
       width: 100%;
@@ -329,7 +320,7 @@
           ⛽ Чекер АЗС
           <span class="region-badge">Самарская область</span>
         </h1>
-        <p class="subtitle">Поиск работающих заправок, реальный статус по 4 сигналам, рейтинг и отчёты водителей</p>
+        <p class="subtitle">Поиск работающих заправок в Самарской области, оценка статуса и ссылки на отзывы в Яндекс Картах</p>
       </div>
       <div class="tabs">
         <button class="tab-btn active" data-tab="stations">Заправки</button>
@@ -542,20 +533,60 @@
       }
     }
 
+    const FUEL_LABELS = {
+      diesel: 'Дизель',
+      octane_92: 'АИ-92',
+      octane_95: 'АИ-95',
+      octane_98: 'АИ-98',
+      octane_100: 'АИ-100',
+      lpg: 'Газ (LPG)',
+      cng: 'Метан',
+      adblue: 'AdBlue',
+      electricity: 'Электро'
+    };
+
+    function formatFuelLabel(tag) {
+      const key = String(tag || '').toLowerCase();
+      if (FUEL_LABELS[key]) return FUEL_LABELS[key];
+      return key.replace(/^octane_/, 'АИ-');
+    }
+
+    function formatRatingSource(src) {
+      if (!src || src === 'none') return 'Яндекс/2ГИС';
+      if (src.includes('yandex') && src.includes('2gis')) return 'Яндекс/2ГИС';
+      if (src.includes('yandex')) return 'Яндекс';
+      if (src.includes('2gis')) return '2ГИС';
+      return src;
+    }
+
     function createStationCard(st) {
       const card = document.createElement('div');
       card.className = 'card';
 
       const statusLabel = STATUS_LABELS[st.status] || st.status;
-      const ratingText = st.rating !== null && st.rating !== undefined
-        ? `★ ${st.rating.toFixed(1)} (${st.ratingCount})`
-        : '☆ Нет оценок';
+      const ratingHtml = st.rating != null
+        ? `<span class="rating-pill">★ ${Number(st.rating).toFixed(1)} (${st.ratingCount}) — ${escapeHtml(formatRatingSource(st.ratingSource))}</span>`
+        : '';
 
-      const fuelsHtml = (st.fuels || []).length
-        ? st.fuels.map((f) => `<span class="fuel-tag">${escapeHtml(f.replace('octane_', 'АИ-'))}</span>`).join('')
-        : '<span class="fuel-tag">Топливо не указано</span>';
+      let fuelsHtml = '';
+      if ((st.fuels || []).length > 0) {
+        fuelsHtml = st.fuels
+          .map((f) => `<span class="fuel-tag">${escapeHtml(formatFuelLabel(f))}</span>`)
+          .join('');
+      } else {
+        fuelsHtml = '<span class="fuel-tag fuel-tag-unverified">Топливо в OSM не указано</span>';
+      }
+
+      if (st.fuelUnverified && (st.fuels || []).length > 0) {
+        fuelsHtml += '<span class="fuel-tag fuel-tag-unverified">Топливо в OSM не указано</span>';
+      }
 
       const reasonsHtml = (st.reasons || []).map((r) => `<li>${escapeHtml(r)}</li>`).join('');
+
+      const yandexUrl = st.yandexMapsUrl || `https://yandex.ru/maps/?ll=${st.lon},${st.lat}&z=16&text=${encodeURIComponent((st.name || 'АЗС') + ' АЗС')}`;
+      const yandexLinkHtml = st.rating == null
+        ? `<a class="ext-link-btn" href="${escapeHtml(yandexUrl)}" target="_blank" rel="noopener noreferrer">Отзывы и рейтинг на Яндекс Картах ↗</a>`
+        : `<a class="ext-link-btn" href="${escapeHtml(yandexUrl)}" target="_blank" rel="noopener noreferrer">Яндекс Карты ↗</a>`;
 
       card.innerHTML = `
         <div class="card-head">
@@ -566,82 +597,17 @@
           <span class="badge badge-${escapeHtml(st.status)}">${escapeHtml(statusLabel)} (${st.confidence}%)</span>
         </div>
         <div class="meta-row">
-          <span class="rating-pill">${ratingText}</span>
+          ${ratingHtml}
           <span>📏 ${formatDistance(st.distanceMeters)}</span>
           ${st.openingHours ? `<span>🕒 ${escapeHtml(st.openingHours)}</span>` : ''}
         </div>
         ${st.address ? `<div style="font-size:0.85rem; color:#cbd5e1;">📌 ${escapeHtml(st.address)}</div>` : ''}
         <div class="fuels-row">${fuelsHtml}</div>
         ${reasonsHtml ? `<ul class="reasons">${reasonsHtml}</ul>` : ''}
-        <div class="report-box">
-          <button class="report-toggle">Сообщить статус и оценить АЗС</button>
-          <form class="report-form">
-            <select name="type">
-              <option value="working">✅ Работает</option>
-              <option value="queue">⏳ Есть очередь (работает)</option>
-              <option value="no_fuel">⛽ Нет топлива</option>
-              <option value="closed">🚫 Закрыта</option>
-            </select>
-            <div class="stars" data-selected="">
-              <span style="font-size:0.8rem; color:var(--muted);">Оценка:</span>
-              ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star-btn" data-val="${n}">★ ${n}</button>`).join('')}
-            </div>
-            <input type="text" name="comment" placeholder="Комментарий (необязательно)" maxlength="300" />
-            <button type="submit" class="btn">Отправить отчёт</button>
-            <div class="report-msg" style="font-size:0.8rem;"></div>
-          </form>
+        <div class="card-actions">
+          ${yandexLinkHtml}
         </div>
       `;
-
-      const toggleBtn = card.querySelector('.report-toggle');
-      const form = card.querySelector('.report-form');
-      const starsWrap = card.querySelector('.stars');
-      let selectedRating = null;
-
-      toggleBtn.addEventListener('click', () => {
-        form.classList.toggle('open');
-      });
-
-      starsWrap.querySelectorAll('.star-btn').forEach((sBtn) => {
-        sBtn.addEventListener('click', () => {
-          const val = Number(sBtn.dataset.val);
-          selectedRating = selectedRating === val ? null : val;
-          starsWrap.querySelectorAll('.star-btn').forEach((b) => {
-            b.classList.toggle('selected', selectedRating !== null && Number(b.dataset.val) <= selectedRating);
-          });
-        });
-      });
-
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const type = form.querySelector('select[name="type"]').value;
-        const comment = form.querySelector('input[name="comment"]').value;
-        const msgEl = form.querySelector('.report-msg');
-        msgEl.textContent = 'Отправка...';
-
-        try {
-          const payload = { type, comment };
-          if (selectedRating !== null) payload.rating = selectedRating;
-
-          const res = await fetch(`/api/stations/${encodeURIComponent(st.id)}/report`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-          const result = await res.json();
-          if (!res.ok) {
-            msgEl.style.color = '#fca5a5';
-            msgEl.textContent = result.error || 'Ошибка отправки';
-            return;
-          }
-          msgEl.style.color = '#86efac';
-          msgEl.textContent = 'Спасибо! Статус и рейтинг обновлены.';
-          setTimeout(() => loadStations(), 500);
-        } catch (err) {
-          msgEl.style.color = '#fca5a5';
-          msgEl.textContent = 'Ошибка сети: ' + err.message;
-        }
-      });
 
       return card;
     }

@@ -11,6 +11,43 @@ const DAY_MAP = {
 const ALL_DAYS = new Set([0, 1, 2, 3, 4, 5, 6]);
 export const REPORT_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 
+const MAJOR_BRANDS = [
+  'лукойл', 'lukoil',
+  'роснефть', 'rosneft',
+  'газпромнефть', 'gazpromneft', 'газпром', 'gazprom',
+  'татнефть', 'tatneft',
+  'башнефть', 'bashneft',
+  'тебойл', 'teboil', 'shell', 'bp',
+  'олви', 'olvi', 'трасса', 'нефтьмагистраль', 'surgutneftegas', 'сургутнефтегаз'
+];
+
+const NEGATIVE_COMMENT_KEYWORDS = [
+  'закрыт',
+  'не работа',
+  'ремонт',
+  'нет бенз',
+  'нет топл',
+  'слив',
+  'опечатан',
+  'сломан'
+];
+
+const POSITIVE_COMMENT_KEYWORDS = [
+  'работает',
+  'заправил',
+  'всё ок',
+  'все ок',
+  'открыт',
+  'без очеред'
+];
+
+const REPORT_TYPE_LABELS = {
+  working: 'работает',
+  queue: 'очередь',
+  closed: 'закрыта',
+  no_fuel: 'нет топлива'
+};
+
 /**
  * Converts JS Date.getDay() (0=Sun..6=Sat) to Monday-first index (0=Mon..6=Sun).
  */
@@ -86,22 +123,40 @@ function parseTimeRanges(timesStr) {
 }
 
 /**
+ * Checks whether a brand or station name belongs to a known major fuel network.
+ */
+function isKnownMajorBrand(brandOrName) {
+  if (!brandOrName || typeof brandOrName !== 'string') return false;
+  const lower = brandOrName.toLowerCase();
+  return MAJOR_BRANDS.some((b) => lower.includes(b));
+}
+
+/**
+ * Truncates comment text for concise reason strings.
+ */
+function formatCommentSnippet(text, maxLen = 60) {
+  const clean = String(text || '').trim().replace(/\s+/g, ' ');
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen - 1)}…`;
+}
+
+/**
  * Parses an OSM-style opening_hours string and evaluates whether it is open at nowDate.
  * Supports 24/7, weekday/weekend rules, comma-separated days/times, "off"/"closed", and overnight ranges.
  */
 export function parseOpeningHours(oh, nowDate = new Date()) {
   if (!oh || typeof oh !== 'string' || !oh.trim()) {
-    return { isOpen: null, reason: 'No opening hours provided' };
+    return { isOpen: null, is247: false, minutesUntilClose: null, reason: 'График работы в OSM не указан' };
   }
 
   const normalized = oh.trim();
   if (/^24\s*\/\s*7$/i.test(normalized)) {
-    return { isOpen: true, reason: 'Open 24/7' };
+    return { isOpen: true, is247: true, minutesUntilClose: null, reason: 'Работает круглосуточно (24/7)' };
   }
 
   const clauses = normalized.split(';').map((c) => c.trim()).filter(Boolean);
   if (clauses.length === 0) {
-    return { isOpen: null, reason: 'No opening hours provided' };
+    return { isOpen: null, is247: false, minutesUntilClose: null, reason: 'График работы в OSM не указан' };
   }
 
   const today = toMondayIndex(nowDate.getDay());
@@ -114,7 +169,7 @@ export function parseOpeningHours(oh, nowDate = new Date()) {
 
   for (const clause of clauses) {
     if (/^24\s*\/\s*7$/i.test(clause)) {
-      return { isOpen: true, reason: 'Open 24/7' };
+      return { isOpen: true, is247: true, minutesUntilClose: null, reason: 'Работает круглосуточно (24/7)' };
     }
 
     // Match optional day prefix followed by time ranges or off/closed
@@ -145,18 +200,25 @@ export function parseOpeningHours(oh, nowDate = new Date()) {
   }
 
   if (!parsedAnyClause) {
-    return { isOpen: null, reason: `Unrecognized opening hours format: "${normalized}"` };
+    return {
+      isOpen: null,
+      is247: false,
+      minutesUntilClose: null,
+      reason: `Нераспознанный формат расписания: "${normalized}"`
+    };
   }
 
   // Check overnight continuation from yesterday
   if (yesterdayRule && !yesterdayRule.isOff) {
-    const openFromYesterday = yesterdayRule.ranges.some(
+    const matchingYesterdayRange = yesterdayRule.ranges.find(
       (r) => r.overnight && nowMinutes < r.end
     );
-    if (openFromYesterday) {
+    if (matchingYesterdayRange) {
       return {
         isOpen: true,
-        reason: `Open (overnight schedule "${yesterdayRule.raw}")`
+        is247: false,
+        minutesUntilClose: matchingYesterdayRange.end - nowMinutes,
+        reason: `Открыто по расписанию: ${yesterdayRule.raw}`
       };
     }
   }
@@ -164,10 +226,15 @@ export function parseOpeningHours(oh, nowDate = new Date()) {
   // Check today's rule
   if (todayRule) {
     if (todayRule.isOff) {
-      return { isOpen: false, reason: `Closed today per schedule ("${todayRule.raw}")` };
+      return {
+        isOpen: false,
+        is247: false,
+        minutesUntilClose: null,
+        reason: 'Выходной по расписанию'
+      };
     }
 
-    const openNow = todayRule.ranges.some((r) => {
+    const matchingRange = todayRule.ranges.find((r) => {
       if (r.start === 0 && r.end === 1440) return true;
       if (!r.overnight) {
         return nowMinutes >= r.start && nowMinutes < r.end;
@@ -175,56 +242,101 @@ export function parseOpeningHours(oh, nowDate = new Date()) {
       return nowMinutes >= r.start;
     });
 
-    if (openNow) {
-      return { isOpen: true, reason: `Open per schedule ("${todayRule.raw}")` };
+    if (matchingRange) {
+      const minutesUntilClose = matchingRange.start === 0 && matchingRange.end === 1440
+        ? 1440
+        : matchingRange.overnight
+          ? (1440 - nowMinutes) + matchingRange.end
+          : matchingRange.end - nowMinutes;
+
+      return {
+        isOpen: true,
+        is247: false,
+        minutesUntilClose,
+        reason: `Открыто по расписанию: ${todayRule.raw}`
+      };
     }
-    return { isOpen: false, reason: `Outside opening hours ("${todayRule.raw}")` };
+    return {
+      isOpen: false,
+      is247: false,
+      minutesUntilClose: null,
+      reason: `Закрыто по расписанию: ${todayRule.raw}`
+    };
   }
 
-  return { isOpen: false, reason: `Closed today (no matching schedule in "${normalized}")` };
+  return {
+    isOpen: false,
+    is247: false,
+    minutesUntilClose: null,
+    reason: 'Выходной по расписанию'
+  };
 }
 
 /**
  * Evaluates the real-time operational status of a gas station by combining:
  * 1) External API status (OPERATIONAL, CLOSED_TEMPORARILY, CLOSED_PERMANENTLY)
- * 2) Parsed opening hours
+ * 2) Parsed opening hours & schedule proximity
  * 3) Crowdsourced user reports within TTL with time-decay weighting
+ * 4) Recent orders count (partner feeds) & Russian comment sentiment (Yandex Maps / 2GIS)
+ * 5) Card completeness & multi-source bonuses for differentiated confidence
  */
 export function evaluateOperationalStatus({
   openingHours = null,
   externalStatus = null,
   reports = [],
+  comments = [],
+  recentOrdersCount = 0,
+  stationMeta = null,
+  sourcesCount = 1,
   now = new Date()
 } = {}) {
   const nowMs = now instanceof Date ? now.getTime() : new Date(now).getTime();
   const reasons = [];
   let score = 0;
+  let confidenceAcc = 0;
   let hasSignal = false;
+  let hasNegativeSignal = false;
 
   // 1. External API status
   if (externalStatus === 'CLOSED_PERMANENTLY') {
     score -= 90;
+    confidenceAcc += 45;
     hasSignal = true;
-    reasons.push('External source reports station is permanently closed');
+    hasNegativeSignal = true;
+    reasons.push('Закрыта навсегда (по данным справочника)');
   } else if (externalStatus === 'CLOSED_TEMPORARILY') {
     score -= 55;
+    confidenceAcc += 35;
     hasSignal = true;
-    reasons.push('External source reports station is temporarily closed');
+    hasNegativeSignal = true;
+    reasons.push('Временно закрыта (по данным справочника)');
   } else if (externalStatus === 'OPERATIONAL') {
     score += 45;
+    confidenceAcc += 38;
     hasSignal = true;
-    reasons.push('External source reports station is operational');
+    reasons.push('Подтверждено справочником (работает)');
   }
 
   // 2. Opening hours
   const ohResult = parseOpeningHours(openingHours, new Date(nowMs));
   if (ohResult.isOpen === true) {
-    score += 35;
     hasSignal = true;
     reasons.push(ohResult.reason);
+    if (ohResult.is247) {
+      score += 35;
+      confidenceAcc += 44;
+    } else if (ohResult.minutesUntilClose !== null && ohResult.minutesUntilClose <= 60) {
+      score += 25;
+      confidenceAcc += 22;
+    } else {
+      score += 35;
+      confidenceAcc += 36;
+    }
   } else if (ohResult.isOpen === false) {
     score -= 65;
+    confidenceAcc += 42;
     hasSignal = true;
+    hasNegativeSignal = true;
     reasons.push(ohResult.reason);
   } else if (openingHours) {
     reasons.push(ohResult.reason);
@@ -256,6 +368,7 @@ export function evaluateOperationalStatus({
       typeCounts[report.type] += 1;
     } else if (report.type === 'closed' || report.type === 'no_fuel') {
       negativeWeight += weight;
+      hasNegativeSignal = true;
       typeCounts[report.type] += 1;
     }
   }
@@ -265,13 +378,81 @@ export function evaluateOperationalStatus({
     const netWeight = positiveWeight - negativeWeight;
     const reportDelta = Math.max(-95, Math.min(95, netWeight * 40));
     score += reportDelta;
+    confidenceAcc += Math.min(25, validCount * 10);
 
     const parts = [];
-    if (typeCounts.working > 0) parts.push(`${typeCounts.working} working`);
-    if (typeCounts.queue > 0) parts.push(`${typeCounts.queue} queue`);
-    if (typeCounts.closed > 0) parts.push(`${typeCounts.closed} closed`);
-    if (typeCounts.no_fuel > 0) parts.push(`${typeCounts.no_fuel} no_fuel`);
-    reasons.push(`Recent user reports (${validCount} within 2h): ${parts.join(', ')}`);
+    if (typeCounts.working > 0) parts.push(`${typeCounts.working} ${REPORT_TYPE_LABELS.working}`);
+    if (typeCounts.queue > 0) parts.push(`${typeCounts.queue} ${REPORT_TYPE_LABELS.queue}`);
+    if (typeCounts.closed > 0) parts.push(`${typeCounts.closed} ${REPORT_TYPE_LABELS.closed}`);
+    if (typeCounts.no_fuel > 0) parts.push(`${typeCounts.no_fuel} ${REPORT_TYPE_LABELS.no_fuel}`);
+    reasons.push(`Отчёты водителей (${validCount} за 2 ч): ${parts.join(', ')}`);
+  }
+
+  // 4. Recent orders count (e.g. from Benzuber / Yandex Fuel partner feeds)
+  if (typeof recentOrdersCount === 'number' && recentOrdersCount > 0) {
+    hasSignal = true;
+    score += 25;
+    confidenceAcc += Math.min(18, 6 + Math.round(Math.log2(recentOrdersCount + 1) * 3));
+    reasons.push(`Зафиксировано заказов за последнее время: ${recentOrdersCount}`);
+  }
+
+  // 5. Comments sentiment analysis (e.g. from Yandex Maps / 2GIS)
+  if (Array.isArray(comments)) {
+    for (const comment of comments) {
+      const text = typeof comment === 'string' ? comment : comment?.text;
+      if (!text || typeof text !== 'string' || !text.trim()) continue;
+
+      const lower = text.toLowerCase();
+      const snippet = formatCommentSnippet(text);
+      const isNeg = NEGATIVE_COMMENT_KEYWORDS.some((kw) => lower.includes(kw));
+      const isPos = !isNeg && POSITIVE_COMMENT_KEYWORDS.some((kw) => lower.includes(kw));
+
+      if (isNeg) {
+        hasSignal = true;
+        hasNegativeSignal = true;
+        score -= 55;
+        confidenceAcc -= 35;
+        reasons.push(`Негативный комментарий (Яндекс Карты): "${snippet}"`);
+      } else if (isPos) {
+        hasSignal = true;
+        score += 25;
+        confidenceAcc += 10;
+        reasons.push(`Подтверждено отзывом: "${snippet}"`);
+      }
+    }
+  }
+
+  // 6. Unknown schedule with known major brand fallback
+  const hasKnownBrand = Boolean(
+    stationMeta?.isMajorBrand ||
+    stationMeta?.hasBrand ||
+    isKnownMajorBrand(stationMeta?.brand)
+  );
+
+  if (ohResult.isOpen === null && hasKnownBrand && !hasNegativeSignal) {
+    hasSignal = true;
+    score = Math.max(score, 18);
+    confidenceAcc += 14;
+    if (!openingHours) {
+      reasons.push('График работы в OSM не указан (известный бренд АЗС)');
+    }
+  }
+
+  // 7. Card completeness & multi-source bonuses (only when there is at least one signal)
+  if (hasSignal && stationMeta) {
+    if (stationMeta.hasBrand) {
+      confidenceAcc += 7;
+    }
+    if (stationMeta.hasPhoneOrWebsite) {
+      confidenceAcc += 5;
+    }
+    if (typeof stationMeta.fuelsCount === 'number' && stationMeta.fuelsCount > 0) {
+      confidenceAcc += Math.min(8, stationMeta.fuelsCount * 2);
+    }
+  }
+
+  if (hasSignal && typeof sourcesCount === 'number' && sourcesCount > 1) {
+    confidenceAcc += (sourcesCount - 1) * 8;
   }
 
   // Permanent closure cannot be casually overridden
@@ -289,27 +470,27 @@ export function evaluateOperationalStatus({
     status = 'UNKNOWN';
     isWorking = false;
     confidence = 0;
-    reasons.push('Insufficient data to determine operational status');
-  } else if (clampedScore >= 60) {
-    status = 'WORKING';
-    isWorking = true;
-    confidence = Math.min(100, Math.round(25 + Math.abs(clampedScore) * 0.75));
-  } else if (clampedScore >= 15) {
-    status = 'PROBABLY_WORKING';
-    isWorking = true;
-    confidence = Math.min(100, Math.round(25 + Math.abs(clampedScore) * 0.75));
-  } else if (clampedScore > -15) {
-    status = 'UNKNOWN';
-    isWorking = false;
-    confidence = Math.max(10, Math.round(25 - Math.abs(clampedScore)));
-  } else if (clampedScore > -60) {
-    status = 'PROBABLY_CLOSED';
-    isWorking = false;
-    confidence = Math.min(100, Math.round(25 + Math.abs(clampedScore) * 0.75));
+    reasons.push('Недостаточно данных для определения статуса');
   } else {
-    status = 'CLOSED';
-    isWorking = false;
-    confidence = Math.min(100, Math.round(25 + Math.abs(clampedScore) * 0.75));
+    confidence = Math.max(15, Math.min(100, Math.round(confidenceAcc)));
+
+    if (clampedScore >= 60) {
+      status = 'WORKING';
+      isWorking = true;
+    } else if (clampedScore >= 15) {
+      status = 'PROBABLY_WORKING';
+      isWorking = true;
+    } else if (clampedScore > -15) {
+      status = 'UNKNOWN';
+      isWorking = false;
+      confidence = Math.min(confidence, 35);
+    } else if (clampedScore > -60) {
+      status = 'PROBABLY_CLOSED';
+      isWorking = false;
+    } else {
+      status = 'CLOSED';
+      isWorking = false;
+    }
   }
 
   return {

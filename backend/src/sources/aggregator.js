@@ -214,10 +214,35 @@ export function createAggregator(options = {}) {
           openingHours: station.openingHours,
           externalStatus: station.externalStatus,
           reports,
+          comments: station.comments || [],
+          recentOrdersCount: station.recentOrdersCount || 0,
+          stationMeta: {
+            hasBrand: Boolean(station.brand),
+            brand: station.brand || station.name || null,
+            hasPhoneOrWebsite: Boolean(station.phone || station.website),
+            fuelsCount: (station.fuels || []).length
+          },
+          sourcesCount: (station.sources || [station.source]).length,
           now: nowDate
         });
         const userRatingInfo = reportStore ? reportStore.getStationRating(station.id) : null;
         const ratingInfo = combineStationRatings(station, userRatingInfo);
+
+        const yandexMapsUrl =
+          'https://yandex.ru/maps/?ll=' +
+          station.lon +
+          ',' +
+          station.lat +
+          '&z=16&text=' +
+          encodeURIComponent(station.name + ' АЗС');
+        const twoGisUrl =
+          'https://2gis.ru/search/' +
+          encodeURIComponent(station.name + ' АЗС') +
+          '?m=' +
+          station.lon +
+          '%2C' +
+          station.lat +
+          '%2F16';
 
         return {
           ...station,
@@ -230,25 +255,42 @@ export function createAggregator(options = {}) {
           reportCount: statusInfo.reportCount,
           rating: ratingInfo.rating,
           ratingCount: ratingInfo.ratingCount,
-          ratingSource: ratingInfo.ratingSource
+          ratingSource: ratingInfo.ratingSource,
+          yandexMapsUrl,
+          twoGisUrl,
+          fuelUnverified: false
         };
       });
 
       const fuelFilter = typeof fuel === 'string' ? fuel.trim().toLowerCase() : '';
 
-      const filtered = enriched.filter((station) => {
-        if (onlyWorking && !station.isWorking) return false;
+      const filtered = [];
+      for (const station of enriched) {
+        if (onlyWorking && !station.isWorking) continue;
         if (fuelFilter) {
-          const hasFuel = (station.fuels || []).some((f) => {
-            const fl = f.toLowerCase();
-            return fl === fuelFilter || fl === `octane_${fuelFilter}`;
-          });
-          if (!hasFuel) return false;
+          const fuels = station.fuels || [];
+          if (fuels.length > 0) {
+            const hasFuel = fuels.some((f) => {
+              const fl = f.toLowerCase();
+              return fl === fuelFilter || fl === `octane_${fuelFilter}`;
+            });
+            if (!hasFuel) continue;
+            filtered.push({ ...station, fuelUnverified: false });
+          } else {
+            // Keep city-center stations missing OSM fuel:* tags instead of returning 0 results
+            filtered.push({ ...station, fuelUnverified: true });
+          }
+        } else {
+          filtered.push(station);
         }
-        return true;
-      });
+      }
 
-      filtered.sort((a, b) => a.distanceMeters - b.distanceMeters);
+      filtered.sort((a, b) => {
+        if (a.fuelUnverified !== b.fuelUnverified) {
+          return a.fuelUnverified ? 1 : -1;
+        }
+        return a.distanceMeters - b.distanceMeters;
+      });
 
       return {
         stations: filtered,

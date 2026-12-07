@@ -274,6 +274,64 @@ describe('Overpass client & Aggregator', () => {
 
     assert.equal(res.stations.length, 1);
     assert.equal(res.stations[0].name, 'Самара АЗС');
+    assert.ok(res.stations[0].yandexMapsUrl.startsWith('https://yandex.ru/maps/?ll=50.1002,53.1959'));
+    assert.ok(res.stations[0].twoGisUrl.startsWith('https://2gis.ru/search/'));
+  });
+
+  it('keeps stations without OSM fuel tags as fuelUnverified when fuelFilter is set and sorts verified first', async () => {
+    const mockOverpass = createOverpassClient({
+      logger: silentLogger,
+      fetchFn: async () => ({
+        ok: true,
+        json: async () => ({
+          elements: [
+            {
+              type: 'node',
+              id: 1,
+              lat: 53.1959,
+              lon: 50.1002,
+              tags: { name: 'АЗС Центр без тегов топлива', brand: 'Лукойл' }
+            },
+            {
+              type: 'node',
+              id: 2,
+              lat: 53.1980,
+              lon: 50.1002,
+              tags: { name: 'АЗС с АИ-95', 'fuel:octane_95': 'yes' }
+            },
+            {
+              type: 'node',
+              id: 3,
+              lat: 53.1965,
+              lon: 50.1002,
+              tags: { name: 'АЗС только Дизель', 'fuel:diesel': 'yes' }
+            }
+          ]
+        })
+      })
+    });
+
+    const aggregator = createAggregator({
+      overpassClient: mockOverpass,
+      externalAdapters: [],
+      reportStore: createReportStore(),
+      logger: silentLogger
+    });
+
+    const res = await aggregator.findNearbyStations({
+      lat: 53.1959,
+      lon: 50.1002,
+      radius: 5000,
+      fuel: '95',
+      requestLogger: silentLogger
+    });
+
+    assert.equal(res.stations.length, 2);
+    // Verified match comes first even though station 1 is closer
+    assert.equal(res.stations[0].name, 'АЗС с АИ-95');
+    assert.equal(res.stations[0].fuelUnverified, false);
+    assert.equal(res.stations[1].name, 'АЗС Центр без тегов топлива');
+    assert.equal(res.stations[1].fuelUnverified, true);
   });
 });
 

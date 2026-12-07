@@ -76,7 +76,7 @@ export function createOverpassClient(options = {}) {
       : envEndpoint
         ? [envEndpoint, ...DEFAULT_OVERPASS_MIRRORS.filter((u) => u !== envEndpoint)]
         : DEFAULT_OVERPASS_MIRRORS,
-    timeoutMs = 15000,
+    timeoutMs = 25000,
     fetchFn = globalThis.fetch,
     logger = defaultLogger
   } = options;

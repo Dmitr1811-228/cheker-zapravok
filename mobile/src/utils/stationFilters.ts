@@ -49,8 +49,8 @@ const STATUS_META_MAP: Record<OperationalStatus, StatusMeta> = {
 };
 
 const FUEL_MATCHERS: Record<Exclude<FuelFilterValue, 'ALL'>, string[]> = {
-  '92': ['92', 'ai92', 'ai-92', 'аи92', 'аи-92'],
-  '95': ['95', 'ai95', 'ai-95', 'аи95', 'аи-95'],
+  '92': ['92', 'ai92', 'ai-92', 'аи92', 'аи-92', 'octane_92'],
+  '95': ['95', 'ai95', 'ai-95', 'аи95', 'аи-95', 'octane_95'],
   DIESEL: ['diesel', 'dt', 'дт', 'дизель'],
   LPG: ['lpg', 'gas', 'газ', 'пропан', 'метан', 'cng'],
 };
@@ -113,12 +113,13 @@ export function formatRating(rating?: number | null, ratingCount?: number): stri
  */
 export function formatFuelLabel(fuel: string): string {
   const normalized = fuel.trim().toLowerCase();
+  if (normalized === 'cng' || normalized === 'метан') return 'Метан';
   if (FUEL_MATCHERS['92'].includes(normalized)) return 'АИ-92';
   if (FUEL_MATCHERS['95'].includes(normalized)) return 'АИ-95';
   if (FUEL_MATCHERS.DIESEL.includes(normalized)) return 'Дизель';
   if (FUEL_MATCHERS.LPG.includes(normalized)) return 'Газ (LPG)';
-  if (normalized === '98' || normalized === 'ai98' || normalized === 'аи-98') return 'АИ-98';
-  if (normalized === '100' || normalized === 'ai100' || normalized === 'аи-100') return 'АИ-100';
+  if (['98', 'ai98', 'ai-98', 'аи98', 'аи-98', 'octane_98'].includes(normalized)) return 'АИ-98';
+  if (['100', 'ai100', 'ai-100', 'аи100', 'аи-100', 'octane_100'].includes(normalized)) return 'АИ-100';
   return fuel.toUpperCase();
 }
 

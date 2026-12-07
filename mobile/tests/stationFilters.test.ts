@@ -6,6 +6,7 @@ import {
   filterStations,
   formatConfidence,
   formatDistance,
+  formatFuelLabel,
   formatRating,
   getStatusMeta,
   sortStationsByDistance,
@@ -102,6 +103,18 @@ describe('formatRating', () => {
     assert.equal(formatRating(null, 0), 'Нет оценок');
     assert.equal(formatRating(undefined, undefined), 'Нет оценок');
     assert.equal(formatRating(0, 0), 'Нет оценок');
+  });
+});
+
+describe('formatFuelLabel', () => {
+  it('translates fuel codes to Russian labels', () => {
+    assert.equal(formatFuelLabel('diesel'), 'Дизель');
+    assert.equal(formatFuelLabel('octane_92'), 'АИ-92');
+    assert.equal(formatFuelLabel('octane_95'), 'АИ-95');
+    assert.equal(formatFuelLabel('octane_98'), 'АИ-98');
+    assert.equal(formatFuelLabel('octane_100'), 'АИ-100');
+    assert.equal(formatFuelLabel('lpg'), 'Газ (LPG)');
+    assert.equal(formatFuelLabel('cng'), 'Метан');
   });
 });
 

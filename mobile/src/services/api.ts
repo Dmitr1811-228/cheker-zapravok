@@ -124,6 +124,12 @@ function normalizeBackendStation(raw: any): Station {
       typeof raw?.ratingSource === 'string' && raw.ratingSource.length > 0
         ? raw.ratingSource
         : undefined,
+    yandexMapsUrl:
+      typeof raw?.yandexMapsUrl === 'string' && raw.yandexMapsUrl.length > 0
+        ? raw.yandexMapsUrl
+        : undefined,
+    fuelUnverified:
+      typeof raw?.fuelUnverified === 'boolean' ? raw.fuelUnverified : undefined,
   };
 }
 
